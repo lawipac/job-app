@@ -114,6 +114,11 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .tile { display: flex; flex-direction: column; gap: 2px; }
+.lang-switch { display: inline-flex; gap: 4px; margin-right: 6px; }
+.btn.flag { padding: 5px 6px; opacity: 0.5; line-height: 0; border: 1px solid transparent; }
+.btn.flag:hover { opacity: 0.85; }
+.btn.flag[aria-pressed="true"] { opacity: 1; border-color: var(--line-strong); background: var(--panel); }
+.flag svg { width: 24px; height: 16px; display: block; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); }
 .tiles-head { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); }
 .tile .lab { color: var(--muted); font-size: 0.82rem; }
 .tile .val { font-family: var(--serif); font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -201,18 +206,41 @@ th button { font: inherit; color: inherit; background: none; border: 0; padding:
 th button[aria-sort="ascending"]::after { content: " ▲"; font-size: 0.7em; }
 th button[aria-sort="descending"]::after { content: " ▼"; font-size: 0.7em; }
 th.static { padding: 8px; }
-td { border-bottom: 1px solid var(--line); padding: 2px 3px; vertical-align: middle; }
+td { border-bottom: 1px solid var(--line); padding: 2px 3px; vertical-align: top; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--light); }
-td input, td select { font: inherit; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 100%; min-width: 0; }
-td input:hover, td select:hover { border-color: var(--line); }
-td input:focus, td select:focus { border-color: var(--accent); outline: none; background: var(--panel); }
+td input, td select, td textarea { font: inherit; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 100%; min-width: 0; }
+td input:hover, td select:hover, td textarea:hover { border-color: var(--line); }
+td input:focus, td select:focus, td textarea:focus { border-color: var(--accent); outline: none; background: var(--panel); }
 /* Free-text columns (company, role, notes) take whatever width is left, notes the most.
    The short columns shrink to their content, so the table fits the window without sideways scrolling. */
 td.c-date, td.c-purpose, td.c-fit, td.c-status, td.c-block, td.c-days { width: 1%; }
-td.c-notes { width: 32%; min-width: 100px; }
-td.c-company { width: 16%; min-width: 110px; }
-td.c-role { width: 16%; min-width: 100px; }
+td.c-notes { width: 42%; min-width: 300px; }
+.compact-notes td.c-notes { width: 20%; min-width: 100px; max-width: 0; } /* max-width 0: lets the one-line preview truncate instead of widening the column */
+.notes-open { display: flex; align-items: center; gap: 6px; width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; cursor: pointer; text-align: left; }
+.notes-open:hover { border-color: var(--line); }
+.notes-open:focus-visible { border-color: var(--accent); outline: none; background: var(--panel); }
+.notes-open .cnt { flex: none; min-width: 1.5em; text-align: center; font-size: 0.75rem; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--light); color: var(--muted); }
+.notes-open .preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-open .preview.none { color: var(--muted); }
+.dlg-back { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.notes-dlg { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); width: min(640px, 100%); max-height: min(80vh, 100%); overflow: auto; padding: 14px 16px 16px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.dlg-head h3 { margin: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-dlg .note .nd { font-size: 0.78rem; min-width: 4.4em; padding-top: 7px; }
+.notes-dlg textarea.note-text { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 100%; min-width: 0; resize: none; overflow: hidden; display: block; line-height: 1.4; flex: 1; }
+.notes-dlg textarea.note-text:focus { border-color: var(--accent); outline: none; background: var(--bg); }
+.notes-dlg .notes { gap: 6px; }
+.notes-dlg .note-del { opacity: 1; font-size: 1.1rem; }
+.notes { display: flex; flex-direction: column; gap: 2px; }
+.note { display: flex; align-items: flex-start; gap: 4px; }
+.note .nd { flex: none; min-width: 3.4em; padding-top: 6px; font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+td textarea.note-text { resize: none; overflow: hidden; display: block; line-height: 1.35; flex: 1; }
+.note-del { flex: none; font: inherit; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 5px; border-radius: 6px; opacity: 0; }
+.note:hover .note-del, .note-del:focus-visible { opacity: 1; }
+.note-del:hover { color: var(--danger); background: var(--light); }
+td.c-company { width: 13%; min-width: 95px; }
+td.c-role { width: 13%; min-width: 90px; }
 td.c-date input { min-width: 124px; }
 td.c-purpose select { min-width: 138px; }
 td.c-fit select { min-width: 136px; }
@@ -231,7 +259,7 @@ tr.flash { animation: flash 1.2s ease-out; }
 .foot { color: var(--muted); font-size: 0.8rem; }
 .foot p { margin: 0; }
 
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 0.9rem; box-shadow: var(--shadow); z-index: 20; max-width: 90vw; }
+.toast { z-index: 60; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 0.9rem; box-shadow: var(--shadow); z-index: 20; max-width: 90vw; }
 
 @media (max-width: 560px) {
   .wrap { padding: 18px 12px 40px; }

@@ -8,24 +8,10 @@
   // ---------- Constants ----------
   const KEY = 'jobhunt.v1';
   const THEME_KEY = 'jobhunt.theme'; // 'light' | 'dark'; absent = follow the system
-  const THEMES = [['auto', '◐ Theme: auto'], ['light', '☀ Theme: light'], ['dark', '☾ Theme: dark']];
-  const PURPOSES = [
-    ['P1', 'Destination', 'Ideal job'],
-    ['P2', 'Gateway', 'Must-have step'],
-    ['P3', 'Stepping stone', 'Helpful path'],
-    ['P4', 'Exploratory', 'Just a try'],
-    ['P5', 'Fallback', 'Backup option'],
-  ];
-  const FITS = [
-    ['F0', 'Overqualified'],
-    ['F0.5', 'Comfortable'],
-    ['F1', 'Strong fit'],
-    ['F2', 'Competitive'],
-    ['F3', 'Stretch'],
-    ['F4', 'Long shot'],
-  ];
-  const P_CODES = PURPOSES.map((p) => p[0]);
-  const F_CODES = FITS.map((f) => f[0]);
+  const LANG_KEY = 'jobhunt.lang'; // 'en' | 'zh'; absent = pick from the browser's language
+  const THEMES = ['auto', 'light', 'dark'];
+  const P_CODES = ['P1', 'P2', 'P3', 'P4', 'P5'];
+  const F_CODES = ['F0', 'F0.5', 'F1', 'F2', 'F3', 'F4'];
   const STATUSES = ['Waiting', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'];
   const CLOSED = new Set(['Offer', 'Rejected', 'Withdrawn']);
   const CSV_FIELDS = ['company', 'role', 'purpose', 'fit', 'block', 'applied', 'interview', 'status', 'outcome_date', 'days_to_outcome', 'notes'];
@@ -39,6 +25,13 @@
   let sortKey = 'applied';
   let sortDir = -1;
   let pendingImport = null;
+  let importInfo = null;
+  // Notes sit inside the table when the table is wide enough for them; on narrower screens each
+  // cell shows a short summary and the notes open in a popup dialog instead.
+  const NOTES_INLINE_MIN = 1500; // px of table-card width
+  let compactNotes = false;
+  let notesDlg = null;
+  let lang = detectLang();
 
   // ---------- Helpers ----------
   const $ = (s, r = document) => r.querySelector(s);
@@ -61,17 +54,48 @@
     for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) e.setAttribute(k, String(v));
     return e;
   }
+  // ---------- Language ----------
+  // Strings live in i18n.js. t() fills {placeholders}; rich() does the same but bolds the chosen ones.
+  const I18N = window.JOBHUNT_I18N || { en: {}, zh: {} };
+  function detectLang() {
+    try { const v = localStorage.getItem(LANG_KEY); if (v === 'en' || v === 'zh') return v; } catch (e) { /* ignore */ }
+    return /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
+  }
+  function rawText(key, vars) {
+    let v = (I18N[lang] || {})[key];
+    if (v === undefined) v = (I18N.en || {})[key];
+    if (v === undefined) return key;
+    return typeof v === 'function' ? v(vars || {}) : v;
+  }
+  const t = (key, vars) => rawText(key, vars).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] !== undefined ? vars[k] : m));
+  function rich(key, vars, bold) {
+    return rawText(key, vars).split(/(\{\w+\})/).map((part) => {
+      const m = /^\{(\w+)\}$/.exec(part);
+      if (!m || !vars || vars[m[1]] === undefined) return part;
+      return bold.includes(m[1]) ? h('b', { text: String(vars[m[1]]) }) : String(vars[m[1]]);
+    }).filter((p) => p !== '');
+  }
+  const purposeList = () => P_CODES.map((c) => [c, t('p.' + c), t('pd.' + c)]);
+  const fitList = () => F_CODES.map((c) => [c, t('f.' + c)]);
+  const statusList = () => STATUSES.map((x) => [x, t('st.' + x)]);
+
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const todayStr = () => ymd(new Date());
   const toDate = (str) => (str ? new Date(str + 'T00:00:00') : null);
   const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
-  const fmtShort = (str) => { const d = toDate(str); return d ? d.getDate() + ' ' + MON[d.getMonth()] : '—'; };
-  const fmtLong = (str) => { const d = toDate(str); return d ? d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() : ''; };
+  const fmtLong = (str) => {
+    const d = toDate(str);
+    if (!d) return '';
+    return lang === 'zh' ? d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日' : d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear();
+  };
+  const tickLabel = (d, withDay, withYear) => (lang === 'zh'
+    ? (withYear ? String(d.getFullYear()).slice(2) + '年' : '') + (d.getMonth() + 1) + '月' + (withDay ? d.getDate() + '日' : '')
+    : (withDay ? d.getDate() + ' ' : '') + MON[d.getMonth()] + (withYear ? ' ' + String(d.getFullYear()).slice(2) : ''));
   const blockOf = (a) => a.purpose + '-' + a.fit;
-  const purposeName = (p) => (PURPOSES.find((x) => x[0] === p) || [])[1] || p;
-  const fitName = (f) => (FITS.find((x) => x[0] === f) || [])[1] || f;
+  const purposeName = (p) => t('p.' + p);
+  const fitName = (f) => t('f.' + f);
   const daysTo = (a) => (a.applied && a.outcome_date ? daysBetween(a.applied, a.outcome_date) : null);
   const interviewed = (a) => !!a.interview || a.status === 'Interviewing' || a.status === 'Offer';
 
@@ -119,6 +143,23 @@
     return map[t] || STATUSES.find((x) => x.toLowerCase() === t) || '';
   }
 
+  // Notes are a list of { date, text }. Older data (and plain CSV files) hold one string:
+  // each line of it becomes a note, dated with the application date. A string that looks like
+  // JSON (the CSV export format) is parsed first.
+  function normNotes(v, fallback) {
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (s[0] === '[') { try { v = JSON.parse(s); } catch (e) { /* plain text that starts with [ */ } }
+    }
+    if (typeof v === 'string') v = v.split(/\r?\n/);
+    if (!Array.isArray(v)) return [];
+    return v.map((n) => {
+      if (typeof n === 'string') return { date: fallback, text: n };
+      if (n && typeof n === 'object') return { date: normDate(n.date) || fallback, text: String(n.text === undefined || n.text === null ? '' : n.text) };
+      return null;
+    }).filter((n) => n && n.text.trim()).map((n) => ({ date: n.date, text: n.text.trim() }));
+  }
+
   function normalize(r) {
     if (!r || typeof r !== 'object') return null;
     let purpose = normCode(r.purpose, P_CODES);
@@ -137,8 +178,9 @@
       interview: normDate(r.interview),
       status: normStatus(r.status),
       outcome_date: normDate(r.outcome_date),
-      notes: String(r.notes || '').trim(),
+      notes: [],
     };
+    a.notes = normNotes(r.notes, a.applied || todayStr());
     if (!a.status) a.status = a.outcome_date ? 'Rejected' : a.interview ? 'Interviewing' : 'Waiting';
     return a;
   }
@@ -151,9 +193,9 @@
     if (mode === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', mode);
     const b = $('#btn-theme');
-    const [, label] = THEMES.find((t) => t[0] === mode);
+    const label = t('theme.' + mode);
     b.textContent = label;
-    b.title = 'Colour theme: ' + mode + '. Click to switch (auto follows your system).';
+    b.title = t('theme.title', { mode: label.split(/[:：]\s*/).pop() });
   }
 
   // ---------- Storage ----------
@@ -171,20 +213,20 @@
     try {
       localStorage.setItem(KEY, JSON.stringify({ version: 1, saved: new Date().toISOString(), apps }));
     } catch (e) {
-      toast('Could not save: browser storage is full or blocked.');
+      toast(t('save.error'));
     }
   }
 
   let toastTimer = 0;
   function toast(msg, undo) {
-    const t = $('#toast');
-    t.replaceChildren(msg);
+    const box = $('#toast');
+    box.replaceChildren(msg);
     if (undo) {
-      t.append(h('button', { type: 'button', class: 'toast-undo', text: 'Undo', onclick: () => { t.hidden = true; undo(); } }));
+      box.append(h('button', { type: 'button', class: 'toast-undo', text: t('act.undo'), onclick: () => { box.hidden = true; undo(); } }));
     }
-    t.hidden = false;
+    box.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 7000 : 3200);
+    toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 7000 : 3200);
   }
 
   // ---------- Derived numbers ----------
@@ -201,7 +243,7 @@
   const isFiltered = () => !!(fltP || fltF || fltS || fltQ);
   const clearFilter = () => { fltP = ''; fltF = ''; fltS = ''; fltQ = ''; };
   const matches = (a) => (!fltP || a.purpose === fltP) && (!fltF || a.fit === fltF) && (!fltS || a.status === fltS)
-    && (!fltQ || (a.company + ' ' + a.role + ' ' + a.notes).toLowerCase().includes(fltQ));
+    && (!fltQ || (a.company + ' ' + a.role + ' ' + a.notes.map((n) => n.text).join(' ')).toLowerCase().includes(fltQ));
   const visible = () => (isFiltered() ? apps.filter(matches) : apps);
   // Pick one block (purpose and fit together); picking the block that is already chosen clears the filter.
   function toggleBlock(p, f) { if (fltP === p && fltF === f) { fltP = ''; fltF = ''; } else { fltP = p; fltF = f; } renderAll(); }
@@ -220,23 +262,19 @@
     };
     // The summary tiles follow the purpose / fit filter; with no filter they cover every application.
     fillTiles($('#kpis'), stats(visible()));
-    $('#filtered-head').textContent = isFiltered() ? 'Summary for ' + filterWhat() : 'Summary for every application';
+    $('#filtered-head').textContent = isFiltered() ? t('summary.for', { what: filterWhat() }) : t('summary.all');
 
     const tk = $('#takeaway');
     tk.replaceChildren();
     if (!st.n) {
-      tk.append('No applications yet. Add one, import a CSV, or load the sample to see how it works.');
+      tk.append(t('take.none'));
       return;
     }
-    const b = (v) => h('b', { text: String(v) });
-    tk.append(b(st.n), st.n === 1 ? ' application so far: ' : ' applications so far: ',
-      b(st.iv), ' reached an interview (', b(st.rate + '%'), '), ',
-      b(st.offers), st.offers === 1 ? ' became an offer and ' : ' became offers and ',
-      b(st.open), ' ', st.open === 1 ? 'is' : 'are', ' still open.');
+    tk.append(...rich('take.main', { n: st.n, iv: st.iv, rate: st.rate + '%', off: st.offers, open: st.open }, ['n', 'iv', 'rate', 'off', 'open']));
     const counts = {};
     apps.forEach((a) => { counts[blockOf(a)] = (counts[blockOf(a)] || 0) + 1; });
     const top = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
-    if (top) tk.append(' Busiest block: ', b(top[0]), ' (' + top[1] + ').');
+    if (top) tk.append(...rich('take.busiest', { blk: top[0], cnt: top[1] }, ['blk']));
   }
 
   // ---------- Render: matrix ----------
@@ -248,12 +286,12 @@
       const r = agg[k] || (agg[k] = { n: 0, iv: 0, off: 0 });
       r.n++; if (interviewed(a)) r.iv++; if (a.status === 'Offer') r.off++;
     });
-    const g = h('div', { class: 'grid', role: 'grid', 'aria-label': 'Applications by purpose and fit' });
-    g.append(h('div', { class: 'hd', text: 'Purpose ↓  Fit →' }));
-    FITS.forEach(([f, name]) => g.append(h('div', { class: 'hd' }, h('b', { text: f }), name)));
-    PURPOSES.forEach(([p, name, desc]) => {
+    const g = h('div', { class: 'grid', role: 'grid', 'aria-label': t('matrix.aria') });
+    g.append(h('div', { class: 'hd', text: t('matrix.corner') }));
+    fitList().forEach(([f, name]) => g.append(h('div', { class: 'hd' }, h('b', { text: f }), name)));
+    purposeList().forEach(([p, name, desc]) => {
       g.append(h('div', { class: 'rl', title: desc }, h('b', { text: name }), p));
-      FITS.forEach(([f]) => {
+      F_CODES.forEach((f) => {
         const k = p + '-' + f;
         const r = agg[k] || { n: 0, iv: 0, off: 0 };
         const on = fltP === p && fltF === f;
@@ -261,11 +299,11 @@
         const c = h('div', {
           class: 'cell s-' + strategy(p, f) + (r.n ? '' : ' zero') + (on ? ' sel' : ''),
           role: 'button', tabindex: '0', 'aria-pressed': on ? 'true' : 'false',
-          'aria-label': k + ': ' + r.n + ' applications, ' + r.iv + ' interviews, ' + r.off + ' offers',
+          'aria-label': t('matrix.cellAria', { k, n: r.n, iv: r.iv, off: r.off }),
           onclick: toggle,
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
         }, h('span', { class: 'n', text: String(r.n) }));
-        if (r.n) c.append(h('span', { class: 's', text: r.iv + ' int · ' + r.off + ' off' }));
+        if (r.n) c.append(h('span', { class: 's', text: t('matrix.cellSub', { iv: r.iv, off: r.off }) }));
         g.append(c);
       });
     });
@@ -283,14 +321,14 @@
     const rows = visible().filter((a) => a.applied).slice()
       .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
     if (!rows.length) {
-      box.replaceChildren(h('div', { class: 'empty', text: isFiltered() ? 'No applications with a date match this filter.' : 'Applications with an application date will appear here.' }));
+      box.replaceChildren(h('div', { class: 'empty', text: isFiltered() ? t('tl.emptyFiltered') : t('tl.empty') }));
       return;
     }
     const W = Math.max(300, box.clientWidth || 700);
     const rowH = 15, top = 26, bottom = 8;
     const H = top + rows.length * rowH + bottom;
     const charW = 6.4;
-    const maxChars = Math.max(...rows.map((r) => (r.company || '(no name)').length));
+    const maxChars = Math.max(...rows.map((r) => (r.company || t('tl.noName')).length));
     const mkW = 50; // width of the block marker (P1-F1) shown right of each name
     const left = Math.round(Math.min(maxChars * charW + 14 + mkW + 6, W * 0.4));
     const labelMax = Math.max(4, Math.floor((left - mkW - 18) / charW));
@@ -311,7 +349,7 @@
     const x0 = 24, x1 = CW - 14;
     const x = (str) => x0 + ((toDate(str).getTime() - t0) / (t1 - t0)) * (x1 - x0);
 
-    const svg = s('svg', { class: 'tl-chart', width: CW, height: H, viewBox: '0 0 ' + CW + ' ' + H, role: 'img', 'aria-label': 'Timeline of ' + rows.length + ' applications from application date to outcome' });
+    const svg = s('svg', { class: 'tl-chart', width: CW, height: H, viewBox: '0 0 ' + CW + ' ' + H, role: 'img', 'aria-label': t('tl.aria', { n: rows.length }) });
     const labels = s('svg', { class: 'tl-labels', width: left, height: H, viewBox: '0 0 ' + left + ' ' + H, 'aria-hidden': 'true' });
 
     // ticks
@@ -334,7 +372,7 @@
       svg.append(s('line', { class: 'gridline', x1: tx, x2: tx, y1: top - 6, y2: H - bottom }));
       const d = toDate(tk);
       const label = s('text', { x: tx, y: top - 12, 'text-anchor': 'middle', class: 'tick' });
-      label.textContent = (step ? d.getDate() + ' ' : '') + MON[d.getMonth()] + (withYear ? ' ' + String(d.getFullYear()).slice(2) : '');
+      label.textContent = tickLabel(d, !!step, withYear);
       svg.append(label);
     });
     // today marker
@@ -346,7 +384,7 @@
       const y = top + i * rowH + rowH / 2;
       const g = s('g', {});
       const gl = s('g', {});
-      const name = r.company || '(no name)';
+      const name = r.company || t('tl.noName');
       const lab = s('text', { x: left - mkW - 12, y, dy: '0.35em', 'text-anchor': 'end' });
       lab.textContent = name.length > labelMax ? name.slice(0, labelMax - 1) + '…' : name;
       gl.append(lab);
@@ -360,11 +398,11 @@
       const show = (ev) => {
         tip.replaceChildren(...[
           h('div', { text: name + (r.role ? ' — ' + r.role : '') + ' · ' + blockOf(r) }),
-          h('div', { class: 'm', text: 'Applied ' + fmtLong(r.applied) }),
-          r.interview ? h('div', { class: 'm', text: 'Interview ' + fmtLong(r.interview) }) : null,
-          h('div', { class: 'm', text: closed ? r.status + ' ' + fmtLong(r.outcome_date) + ' (' + daysTo(r) + ' days)' : r.status + ', still open' }),
-          ev.currentTarget.classList.contains('lab-hit') ? h('div', { class: 'm hint', text: 'Click: offer today · Ctrl-click: rejected today · Alt-click: interview received' }) : null,
-          ev.currentTarget.classList.contains('mk') ? h('div', { class: 'm hint', text: 'Click to show only ' + blockOf(r) + ' (click again to show all)' }) : null,
+          h('div', { class: 'm', text: t('tl.applied', { d: fmtLong(r.applied) }) }),
+          r.interview ? h('div', { class: 'm', text: t('tl.interview', { d: fmtLong(r.interview) }) }) : null,
+          h('div', { class: 'm', text: closed ? t('tl.closed', { status: t('st.' + r.status), d: fmtLong(r.outcome_date), days: daysTo(r) }) : t('tl.open', { status: t('st.' + r.status) }) }),
+          ev.currentTarget.classList.contains('lab-hit') ? h('div', { class: 'm hint', text: t('tl.hintName') }) : null,
+          ev.currentTarget.classList.contains('mk') ? h('div', { class: 'm hint', text: t('tl.hintMarker', { b: blockOf(r) }) }) : null,
         ].filter(Boolean)); // replaceChildren(null) would insert the text "null"
         tip.hidden = false;
         const rect = box.getBoundingClientRect();
@@ -404,18 +442,18 @@
 
   // ---------- Render: table ----------
   const COLS = [
-    ['company', 'Company'], ['role', 'Role'], ['purpose', 'Purpose'], ['fit', 'Fit'], ['block', 'Block'],
-    ['applied', 'Applied'], ['interview', 'Interview'], ['status', 'Outcome'], ['outcome_date', 'Outcome date'],
-    ['days', 'Days'], ['notes', 'Notes'], ['_del', ''],
+    ['company', 'col.company'], ['role', 'col.role'], ['purpose', 'col.purpose'], ['fit', 'col.fit'], ['block', 'col.block'],
+    ['applied', 'col.applied'], ['interview', 'col.interview'], ['status', 'col.outcome'], ['outcome_date', 'col.outcomeDate'],
+    ['days', 'col.days'], ['notes', 'col.notes'], ['_del', ''],
   ];
 
   function renderHead() {
     const tr = $('#thead-row');
     tr.replaceChildren();
-    COLS.forEach(([k, label]) => {
-      if (k === '_del') { tr.append(h('th', { class: 'static', 'aria-label': 'Delete' })); return; }
+    COLS.forEach(([k, labelKey]) => {
+      if (k === '_del') { tr.append(h('th', { class: 'static', 'aria-label': t('row.delete') })); return; }
       const btn = h('button', {
-        type: 'button', text: label,
+        type: 'button', text: t(labelKey),
         'aria-sort': sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : null,
         onclick: () => {
           if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'applied' || k === 'outcome_date' || k === 'interview' ? -1 : 1; }
@@ -432,39 +470,43 @@
     if (k === 'fit') return F_CODES.indexOf(a.fit);
     if (k === 'days') { const d = daysTo(a); return d === null ? Infinity : d; }
     if (k === 'status') return STATUSES.indexOf(a.status);
+    if (k === 'notes') return a.notes.reduce((m, n) => (n.date > m ? n.date : m), ''); // newest note first
     return (a[k] || '').toString().toLowerCase();
   }
 
   function filterWhat() {
     const parts = [];
-    if (fltP && fltF) parts.push('block ' + fltP + '-' + fltF + ' (' + purposeName(fltP) + ', ' + fitName(fltF) + ')');
-    else if (fltP) parts.push('purpose ' + fltP + ' (' + purposeName(fltP) + ')');
-    else if (fltF) parts.push('fit ' + fltF + ' (' + fitName(fltF) + ')');
-    if (fltS) parts.push('outcome ' + fltS);
-    if (fltQ) parts.push('matching “' + fltQ + '”');
-    return parts.join(', ');
+    if (fltP && fltF) parts.push(t('fw.block', { p: fltP, f: fltF, pn: purposeName(fltP), fn: fitName(fltF) }));
+    else if (fltP) parts.push(t('fw.purpose', { p: fltP, pn: purposeName(fltP) }));
+    else if (fltF) parts.push(t('fw.fit', { f: fltF, fn: fitName(fltF) }));
+    if (fltS) parts.push(t('fw.outcome', { s: t('st.' + fltS) }));
+    if (fltQ) parts.push(t('fw.search', { q: fltQ }));
+    return parts.join(t('fw.join'));
   }
 
   // The filter bar appears twice (above the chart and above the table); both copies share one state.
   function buildFilterBar() {
     const opts = (sel, list) => list.forEach(([v, tx]) => sel.append(h('option', { value: v, text: tx })));
-    const q = h('input', { type: 'search', class: 'f-q', placeholder: 'Company, role or notes', 'aria-label': 'Search company, role or notes' });
-    const p = h('select', { class: 'f-p' }); opts(p, [['', 'All purposes']].concat(PURPOSES.map(([c, n]) => [c, c + ' ' + n])));
-    const f = h('select', { class: 'f-f' }); opts(f, [['', 'All fits']].concat(FITS.map(([c, n]) => [c, c + ' ' + n])));
-    const s = h('select', { class: 'f-s' }); opts(s, [['', 'All outcomes']].concat(STATUSES.map((x) => [x, x])));
+    const q = h('input', { type: 'search', class: 'f-q', placeholder: t('fb.placeholder'), 'aria-label': t('fb.searchAria') });
+    const p = h('select', { class: 'f-p' }); opts(p, [['', t('fb.allPurposes')]].concat(purposeList().map(([c, n]) => [c, c + ' ' + n])));
+    const f = h('select', { class: 'f-f' }); opts(f, [['', t('fb.allFits')]].concat(fitList().map(([c, n]) => [c, c + ' ' + n])));
+    const s = h('select', { class: 'f-s' }); opts(s, [['', t('fb.allOutcomes')]].concat(statusList()));
     q.addEventListener('input', () => { fltQ = q.value.trim().toLowerCase(); renderAll(); });
     p.addEventListener('change', () => { fltP = p.value; renderAll(); });
     f.addEventListener('change', () => { fltF = f.value; renderAll(); });
     s.addEventListener('change', () => { fltS = s.value; renderAll(); });
     return [
-      h('label', null, 'Search ', q), h('label', null, 'Purpose ', p), h('label', null, 'Fit ', f), h('label', null, 'Outcome ', s),
-      h('button', { type: 'button', class: 'btn ghost f-clear', text: 'Show all', hidden: true, onclick: () => { clearFilter(); renderAll(); } }),
+      h('label', null, t('fb.search') + ' ', q), h('label', null, t('fb.purpose') + ' ', p), h('label', null, t('fb.fit') + ' ', f), h('label', null, t('fb.outcome') + ' ', s),
+      h('button', { type: 'button', class: 'btn ghost f-clear', text: t('fb.showAll'), hidden: true, onclick: () => { clearFilter(); renderAll(); } }),
       h('span', { class: 'f-note' }),
     ];
   }
 
+  const wantCompactNotes = () => $('#table-card').clientWidth < NOTES_INLINE_MIN;
   function renderTable() {
     const tb = $('#tbody');
+    compactNotes = wantCompactNotes();
+    $('#apps-table').classList.toggle('compact-notes', compactNotes);
     tb.replaceChildren();
     const rows = visible().slice().sort((a, b) => {
       const va = sortValue(a, sortKey), vb = sortValue(b, sortKey);
@@ -474,7 +516,7 @@
       return va < vb ? -sortDir : sortDir;
     });
     if (!rows.length) {
-      tb.append(h('tr', null, h('td', { class: 'empty-row', colspan: COLS.length, text: apps.length ? 'No applications match this filter.' : 'No applications yet. Use “Add application”, “Import CSV” or “Load sample” above.' })));
+      tb.append(h('tr', null, h('td', { class: 'empty-row', colspan: COLS.length, text: apps.length ? t('tbl.noMatch') : t('tbl.empty') })));
       return;
     }
     rows.forEach((a) => tb.append(rowFor(a)));
@@ -485,8 +527,8 @@
     const blockCell = h('td', { class: 'c-block' });
     const daysCell = h('td', { class: 'c-days' });
     const statusSw = h('i', { class: 'sw st-' + a.status, 'aria-hidden': 'true' });
-    const outInput = h('input', { type: 'date', value: a.outcome_date, 'aria-label': 'Outcome date' });
-    const statusSel = select(STATUSES.map((x) => [x, x]), a.status, 'Outcome');
+    const outInput = h('input', { type: 'date', value: a.outcome_date, 'aria-label': t('row.outcomeDate') });
+    const statusSel = select(statusList(), a.status, t('col.outcome'));
 
     const refreshDerived = () => {
       blockCell.replaceChildren(h('span', { class: 'chip s-' + strategy(a.purpose, a.fit), text: blockOf(a) }));
@@ -504,35 +546,151 @@
       renderTop(); renderMatrix(); renderTimeline();
     };
 
-    const text = (field, label) => h('input', { type: 'text', value: a[field], 'aria-label': label, placeholder: field === 'company' ? 'Company' : '',
+    const text = (field, label) => h('input', { type: 'text', value: a[field], 'aria-label': label, placeholder: field === 'company' ? t('col.company') : '',
       onchange: (e) => commit(field, e.target.value.trim()) });
     const date = (field, label) => h('input', { type: 'date', value: a[field], 'aria-label': label,
       onchange: (e) => commit(field, normDate(e.target.value)) });
 
-    const pSel = select(PURPOSES.map(([c, n]) => [c, c + ' ' + n]), a.purpose, 'Purpose');
+    const pSel = select(purposeList().map(([c, n]) => [c, c + ' ' + n]), a.purpose, t('col.purpose'));
     pSel.addEventListener('change', (e) => commit('purpose', e.target.value));
-    const fSel = select(FITS.map(([c, n]) => [c, c + ' ' + n]), a.fit, 'Fit');
+    const fSel = select(fitList().map(([c, n]) => [c, c + ' ' + n]), a.fit, t('col.fit'));
     fSel.addEventListener('change', (e) => commit('fit', e.target.value));
     statusSel.addEventListener('change', (e) => commit('status', e.target.value));
     outInput.addEventListener('change', (e) => commit('outcome_date', normDate(e.target.value)));
 
+    const notesCell = h('td', { class: 'c-notes' });
+    const drawNotes = (focusNew) => {
+      if (compactNotes) { notesCell.replaceChildren(notesSummary(a)); return; }
+      const { box, add } = notesEditor(a);
+      notesCell.replaceChildren(box);
+      requestAnimationFrame(() => box.querySelectorAll('textarea').forEach(autosize));
+      if (focusNew) add.focus();
+    };
+    notesCell._draw = drawNotes;
+
     tr.append(
-      h('td', { class: 'c-company' }, text('company', 'Company')),
-      h('td', { class: 'c-role' }, text('role', 'Role')),
+      h('td', { class: 'c-company' }, text('company', t('col.company'))),
+      h('td', { class: 'c-role' }, text('role', t('col.role'))),
       h('td', { class: 'c-purpose' }, pSel),
       h('td', { class: 'c-fit' }, fSel),
       blockCell,
-      h('td', { class: 'c-date' }, date('applied', 'Applied date')),
-      h('td', { class: 'c-date' }, date('interview', 'Interview date')),
+      h('td', { class: 'c-date' }, date('applied', t('row.appliedDate'))),
+      h('td', { class: 'c-date' }, date('interview', t('row.interviewDate'))),
       h('td', { class: 'c-status' }, h('span', { class: 'status-wrap' }, statusSw, statusSel)),
       h('td', { class: 'c-date' }, outInput),
       daysCell,
-      h('td', { class: 'c-notes' }, text('notes', 'Notes')),
-      h('td', null, h('button', { type: 'button', class: 'del', 'aria-label': 'Delete ' + (a.company || 'application'), title: 'Delete',
+      notesCell,
+      h('td', null, h('button', { type: 'button', class: 'del', 'aria-label': t('row.deleteNamed', { name: a.company || t('row.application') }), title: t('row.delete'),
         text: '×', onclick: () => removeApp(a) })),
     );
     refreshDerived();
+    drawNotes();
     return tr;
+  }
+
+  // A note: a textarea that grows with its text. Enter saves it, Shift+Enter starts a new line inside it.
+  function autosize(ta) {
+    ta.style.height = 'auto';
+    if (ta.value) ta.style.height = (ta.scrollHeight + 2) + 'px';
+  }
+  function noteArea(value, label, placeholder) {
+    const ta = h('textarea', { class: 'note-text', rows: '1', 'aria-label': label, placeholder: placeholder || '' });
+    ta.value = value;
+    ta.addEventListener('input', () => autosize(ta));
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && value !== '') { e.preventDefault(); ta.blur(); } });
+    return ta;
+  }
+  const noteDate = (str) => { const d = toDate(str); return d ? tickLabel(d, true, d.getFullYear() !== new Date().getFullYear()) : ''; };
+
+  // Redraw one application's notes wherever they are showing (its table cell and/or the dialog).
+  function refreshNotes(a, focusNew) {
+    const cell = document.querySelector('tr[data-id="' + CSS.escape(a.id) + '"] td.c-notes');
+    const dlgOpen = notesDlg && notesDlg.id === a.id;
+    if (cell && cell._draw) cell._draw(focusNew && !dlgOpen);
+    if (dlgOpen) fillNotesDialog(a, focusNew);
+  }
+
+  function removeNote(a, i) {
+    const [gone] = a.notes.splice(i, 1);
+    save();
+    refreshNotes(a);
+    toast(t('note.deleted'), () => { a.notes.splice(i, 0, gone); save(); refreshNotes(a); toast(t('act.undone')); });
+  }
+
+  // The list of dated notes plus the box that adds a new one.
+  function notesEditor(a) {
+    const box = h('div', { class: 'notes' });
+    a.notes.forEach((n, i) => {
+      const ta = noteArea(n.text, t('note.aria', { d: fmtLong(n.date) }), '');
+      ta.addEventListener('change', () => {
+        const v = ta.value.trim();
+        if (!v) { removeNote(a, i); return; }
+        n.text = v; ta.value = v; autosize(ta); save();
+      });
+      box.append(h('div', { class: 'note' },
+        h('span', { class: 'nd', title: fmtLong(n.date), text: noteDate(n.date) }), ta,
+        h('button', { type: 'button', class: 'note-del', 'aria-label': t('note.delete'), title: t('note.delete'), text: '×', onclick: () => removeNote(a, i) })));
+    });
+    const add = noteArea('', t('note.addAria', { name: a.company || t('row.application') }), t('note.add'));
+    let adding = false;
+    const addNow = () => {
+      const v = add.value.trim();
+      if (!v || adding) return;
+      adding = true;
+      a.notes.push({ date: todayStr(), text: v });
+      save();
+      refreshNotes(a, true);
+    };
+    add.addEventListener('change', addNow);
+    add.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNow(); } });
+    box.append(h('div', { class: 'note' }, h('span', { class: 'nd', text: '' }), add));
+    return { box, add };
+  }
+
+  // Narrow screens: the cell is one button showing how many notes there are and the newest one.
+  function notesSummary(a) {
+    const last = a.notes[a.notes.length - 1];
+    const name = a.company || t('row.application');
+    return h('button', { type: 'button', class: 'notes-open', title: t('note.open', { name }), 'aria-label': t('note.open', { name }), onclick: () => openNotesDialog(a) },
+      a.notes.length ? h('span', { class: 'cnt', text: String(a.notes.length) }) : null,
+      h('span', { class: 'preview' + (last ? '' : ' none'), text: last ? noteDate(last.date) + ' · ' + last.text.split('\n')[0] : t('note.add') }));
+  }
+
+  function fillNotesDialog(a, focusNew) {
+    if (!notesDlg) return;
+    const name = a.company || t('row.application');
+    const { box, add } = notesEditor(a);
+    notesDlg.panel.replaceChildren(
+      h('div', { class: 'dlg-head' },
+        h('h3', { text: t('note.title', { name }) }),
+        h('button', { type: 'button', class: 'btn ghost', text: t('note.close'), onclick: closeNotesDialog })),
+      box);
+    requestAnimationFrame(() => box.querySelectorAll('textarea').forEach(autosize));
+    if (focusNew) add.focus();
+  }
+
+  function openNotesDialog(a) {
+    closeNotesDialog();
+    const name = a.company || t('row.application');
+    const back = h('div', { class: 'dlg-back' });
+    const panel = h('div', { class: 'notes-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('note.title', { name }) });
+    back.append(panel);
+    back.addEventListener('pointerdown', (e) => { if (e.target === back) closeNotesDialog(); });
+    const onKey = (e) => { if (e.key === 'Escape') closeNotesDialog(); };
+    document.addEventListener('keydown', onKey);
+    document.body.append(back);
+    notesDlg = { id: a.id, back, panel, onKey };
+    fillNotesDialog(a, true);
+  }
+
+  function closeNotesDialog() {
+    if (!notesDlg) return;
+    const { id, back, onKey } = notesDlg;
+    document.removeEventListener('keydown', onKey);
+    back.remove();
+    notesDlg = null;
+    const btn = document.querySelector('tr[data-id="' + CSS.escape(id) + '"] .notes-open');
+    if (btn) btn.focus();
   }
 
   function select(options, value, label) {
@@ -547,7 +705,7 @@
     setVal('.f-p', fltP); setVal('.f-f', fltF); setVal('.f-s', fltS);
     document.querySelectorAll('.f-q').forEach((e) => { if (e.value.trim().toLowerCase() !== fltQ) e.value = fltQ; });
     document.querySelectorAll('.f-clear').forEach((e) => { e.hidden = !isFiltered(); });
-    const note = isFiltered() ? 'Showing ' + visible().length + ' of ' + apps.length + ' applications' : '';
+    const note = isFiltered() ? t('fb.note', { n: visible().length, total: apps.length }) : '';
     document.querySelectorAll('.f-note').forEach((e) => { e.textContent = note; });
   }
 
@@ -580,16 +738,16 @@
     Object.assign(a, changes);
     save();
     renderAll();
-    toast(message, () => { Object.assign(a, before); save(); renderAll(); toast('Undone.'); });
+    toast(message, () => { Object.assign(a, before); save(); renderAll(); toast(t('act.undone')); });
   }
 
   function markToday(a, ev) {
     if (ev.shiftKey) return;
-    const name = a.company || 'Application';
+    const name = a.company || t('act.application');
     const today = todayStr();
     if (ev.altKey) { ev.preventDefault(); openInterviewPop(a, ev); return; }
     const status = ev.ctrlKey || ev.metaKey ? 'Rejected' : 'Offer';
-    applyChange(a, { status, outcome_date: today }, name + ': ' + status + ' today (' + fmtLong(today) + ').');
+    applyChange(a, { status, outcome_date: today }, t('act.today', { name, status: t('st.' + status), d: fmtLong(today) }));
   }
 
   let popEl = null, popOutside = null;
@@ -603,21 +761,21 @@
     closePop();
     const hoverTip = $('#timeline .tip');
     if (hoverTip) hoverTip.hidden = true;
-    const name = a.company || 'Application';
-    const input = h('input', { type: 'date', value: a.interview || todayStr(), 'aria-label': 'Interview date' });
+    const name = a.company || t('act.application');
+    const input = h('input', { type: 'date', value: a.interview || todayStr(), 'aria-label': t('row.interviewDate') });
     const submit = () => {
       const d = normDate(input.value);
-      if (!d) { toast('Pick a valid interview date.'); return; }
-      if (a.applied && d < a.applied) { toast('The interview cannot be before the application date (' + fmtLong(a.applied) + ').'); return; }
+      if (!d) { toast(t('pop.invalid')); return; }
+      if (a.applied && d < a.applied) { toast(t('pop.tooEarly', { d: fmtLong(a.applied) })); return; }
       closePop();
-      applyChange(a, { interview: d, status: a.status === 'Waiting' ? 'Interviewing' : a.status }, name + ': interview on ' + fmtLong(d) + '.');
+      applyChange(a, { interview: d, status: a.status === 'Waiting' ? 'Interviewing' : a.status }, t('act.interviewOn', { name, d: fmtLong(d) }));
     };
-    popEl = h('div', { class: 'pop', role: 'dialog', 'aria-label': 'Interview date for ' + name },
-      h('label', null, 'Interview received for ', h('b', { text: name }), ' on:'),
+    popEl = h('div', { class: 'pop', role: 'dialog', 'aria-label': t('pop.aria', { name }) },
+      h('label', null, ...rich('pop.label', { name }, ['name'])),
       input,
       h('div', { class: 'pop-actions' },
-        h('button', { type: 'button', class: 'btn primary', text: 'Save', onclick: submit }),
-        h('button', { type: 'button', class: 'btn ghost', text: 'Cancel', onclick: closePop })));
+        h('button', { type: 'button', class: 'btn primary', text: t('pop.save'), onclick: submit }),
+        h('button', { type: 'button', class: 'btn ghost', text: t('pop.cancel'), onclick: closePop })));
     popEl.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closePop();
       else if (e.key === 'Enter') { e.preventDefault(); submit(); }
@@ -634,32 +792,32 @@
   }
 
   function removeApp(a) {
-    if (a.company && !window.confirm('Delete the application to ' + a.company + '?')) return;
+    if (a.company && !window.confirm(t('del.confirm', { name: a.company }))) return;
     apps = apps.filter((x) => x.id !== a.id);
     save();
     renderAll();
-    toast('Application deleted.');
+    toast(t('del.done'));
   }
 
   function loadSample() {
     const sample = Array.isArray(window.JOBHUNT_SAMPLE) ? window.JOBHUNT_SAMPLE : [];
-    if (!sample.length) { toast('Sample data is missing.'); return; }
-    if (apps.length && !window.confirm('Replace your ' + apps.length + ' applications with the sample? Export a CSV first if you want to keep them.')) return;
+    if (!sample.length) { toast(t('sample.missing')); return; }
+    if (apps.length && !window.confirm(t('sample.confirm', { n: apps.length }))) return;
     apps = sample.map(normalize).filter(Boolean);
     clearFilter();
     save();
     renderAll();
-    toast('Loaded ' + apps.length + ' sample applications.');
+    toast(t('sample.done', { n: apps.length }));
   }
 
   function clearAll() {
-    if (!apps.length) { toast('There is nothing to clear.'); return; }
-    if (!window.confirm('Delete all ' + apps.length + ' applications from this browser? This cannot be undone. Export a CSV first if you want a backup.')) return;
+    if (!apps.length) { toast(t('clear.nothing')); return; }
+    if (!window.confirm(t('clear.confirm', { n: apps.length }))) return;
     apps = [];
     clearFilter();
     save();
     renderAll();
-    toast('All applications deleted.');
+    toast(t('clear.done'));
   }
 
   // ---------- CSV ----------
@@ -670,10 +828,10 @@
   }
 
   function exportCSV() {
-    if (!apps.length) { toast('There is nothing to export yet.'); return; }
+    if (!apps.length) { toast(t('export.nothing')); return; }
     const lines = [CSV_FIELDS.join(',')];
     apps.slice().sort((a, b) => (a.applied < b.applied ? -1 : 1)).forEach((a) => {
-      const row = { ...a, block: blockOf(a), days_to_outcome: daysTo(a) ?? '' };
+      const row = { ...a, block: blockOf(a), days_to_outcome: daysTo(a) ?? '', notes: a.notes.length ? JSON.stringify(a.notes) : '' };
       lines.push(CSV_FIELDS.map((f) => csvCell(row[f])).join(','));
     });
     const blob = new Blob(['﻿' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
@@ -683,7 +841,7 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    toast('Exported ' + apps.length + ' applications.');
+    toast(t('export.done', { n: apps.length }));
   }
 
   function parseCSV(text) {
@@ -723,9 +881,9 @@
 
   function rowsFromCSV(text) {
     const grid = parseCSV(text);
-    if (grid.length < 2) return { rows: [], error: 'The file has no data rows.' };
+    if (grid.length < 2) return { rows: [], error: 'imp.err.norows' };
     const keys = grid[0].map((hd) => HEADER_ALIASES[hd.trim().toLowerCase().replace(/[\s\-]+/g, '_')] || null);
-    if (!keys.includes('company')) return { rows: [], error: 'The file needs a “company” column.' };
+    if (!keys.includes('company')) return { rows: [], error: 'imp.err.nocompany' };
     const out = [];
     for (const line of grid.slice(1)) {
       const r = {};
@@ -740,7 +898,7 @@
       const a = normalize(r);
       if (a) out.push(a);
     }
-    return { rows: out, error: out.length ? '' : 'No usable rows were found.' };
+    return { rows: out, error: out.length ? '' : 'imp.err.nousable' };
   }
 
   async function onImportFile(e) {
@@ -748,13 +906,19 @@
     e.target.value = '';
     if (!file) return;
     let text;
-    try { text = await file.text(); } catch (err) { toast('Could not read that file.'); return; }
+    try { text = await file.text(); } catch (err) { toast(t('imp.err.read')); return; }
     const { rows, error } = rowsFromCSV(text);
-    if (error) { toast(error); return; }
+    if (error) { toast(t(error)); return; }
     pendingImport = rows;
-    $('#import-msg').textContent = 'Found ' + rows.length + ' application' + (rows.length === 1 ? '' : 's') + ' in “' + file.name + '”.' + (apps.length ? ' You have ' + apps.length + ' already.' : '');
+    importInfo = { n: rows.length, file: file.name };
+    renderImportMsg();
     $('#btn-import-add').hidden = !apps.length;
     $('#import-bar').hidden = false;
+  }
+
+  function renderImportMsg() {
+    if (!pendingImport || !importInfo) return;
+    $('#import-msg').textContent = t('imp.found', { n: importInfo.n, file: importInfo.file, have: apps.length });
   }
 
   function finishImport(mode) {
@@ -777,30 +941,63 @@
     clearFilter();
     save();
     renderAll();
-    toast('Imported ' + added + ' application' + (added === 1 ? '' : 's') + (skipped ? ', skipped ' + skipped + ' duplicate' + (skipped === 1 ? '' : 's') : '') + '.');
+    toast(t('imp.done', { n: added, skipped }));
+  }
+
+  // ---------- Language switching ----------
+  // Static text in index.html carries data-i18n (text) and data-i18n-aria (aria-label) attributes.
+  function setText(el, text) {
+    const kids = [...el.childNodes];
+    if (!kids.some((n) => n.nodeType === 1)) { el.textContent = text; return; }
+    const tn = kids.filter((n) => n.nodeType === 3).pop(); // keep icons such as the colour swatches
+    if (tn) tn.nodeValue = /^\s*/.exec(tn.nodeValue)[0] + text; else el.append(text);
+  }
+  function applyStatic() {
+    document.querySelectorAll('[data-i18n]').forEach((el) => setText(el, t(el.dataset.i18n)));
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+  }
+  function setLang(next) {
+    if (next !== 'en' && next !== 'zh') return;
+    lang = next;
+    try { localStorage.setItem(LANG_KEY, next); } catch (e) { toast(t('lang.error')); }
+    applyLang();
+  }
+  function applyLang() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
+    document.title = t('doc.title');
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute('content', t('doc.description'));
+    applyStatic();
+    document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang ? 'true' : 'false'));
+    closePop();
+    closeNotesDialog();
+    document.querySelectorAll('[data-filterbar]').forEach((bar) => {
+      bar.setAttribute('aria-label', t('fb.aria'));
+      bar.replaceChildren(...buildFilterBar());
+    });
+    applyTheme(readTheme());
+    renderImportMsg();
+    renderHead();
+    renderAll();
   }
 
   // ---------- Wire up ----------
   function init() {
     load();
-    document.querySelectorAll('[data-filterbar]').forEach((bar) => {
-      bar.setAttribute('role', 'group');
-      bar.setAttribute('aria-label', 'Filter the summary, chart and table');
-      bar.append(...buildFilterBar());
-    });
+    document.querySelectorAll('[data-filterbar]').forEach((bar) => bar.setAttribute('role', 'group'));
     $('#btn-add').addEventListener('click', addApp);
     $('#btn-export').addEventListener('click', exportCSV);
     $('#btn-sample').addEventListener('click', loadSample);
     $('#btn-clear').addEventListener('click', clearAll);
-    applyTheme(readTheme());
     $('#btn-theme').addEventListener('click', () => {
-      const next = THEMES[(THEMES.findIndex((t) => t[0] === readTheme()) + 1) % THEMES.length][0];
-      try { if (next === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch (e) { toast('Could not remember the theme: browser storage is blocked.'); }
+      const next = THEMES[(THEMES.indexOf(readTheme()) + 1) % THEMES.length];
+      try { if (next === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch (e) { toast(t('theme.error')); }
       applyTheme(next);
     });
+    document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
     $('#file-import').addEventListener('change', onImportFile);
     $('#btn-import-replace').addEventListener('click', () => {
-      if (apps.length && !window.confirm('Replace your ' + apps.length + ' applications with the imported ones?')) return;
+      if (apps.length && !window.confirm(t('imp.confirmReplace', { n: apps.length }))) return;
       finishImport('replace');
     });
     $('#btn-import-add').addEventListener('click', () => finishImport('add'));
@@ -810,6 +1007,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === KEY) { load(); renderAll(); }
       else if (e.key === THEME_KEY || e.key === null) applyTheme(readTheme());
+      if (e.key === LANG_KEY || e.key === null) { lang = detectLang(); applyLang(); }
     });
 
     // Redraw the timeline when its width changes.
@@ -822,9 +1020,19 @@
       raf = requestAnimationFrame(renderTimeline);
     });
     ro.observe($('#timeline'));
+    let lastTw = 0, rafTw = 0;
+    new ResizeObserver((entries) => {
+      const w = Math.round(entries[0].contentRect.width);
+      if (w === lastTw) return;
+      lastTw = w;
+      cancelAnimationFrame(rafTw);
+      rafTw = requestAnimationFrame(() => {
+        if (wantCompactNotes() !== compactNotes) renderTable(); // crossed the inline / popup threshold
+        else document.querySelectorAll('#tbody .note-text').forEach(autosize);
+      });
+    }).observe($('#table-card'));
 
-    renderHead();
-    renderAll();
+    applyLang(); // fills in every piece of text and draws the page
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

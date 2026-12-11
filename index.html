@@ -7,7 +7,10 @@
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="A private job application tracker. Your data stays in your own browser.">
   <title>Job hunt dashboard</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="theme-color" content="#2f6fde">
   <link rel="stylesheet" href="styles.css">
   <script src="theme.js"></script>
 </head>
@@ -15,75 +18,83 @@
 <main class="wrap">
 
   <header class="head">
-    <h1>Job hunt dashboard</h1>
+    <h1 data-i18n="doc.title">Job hunt dashboard</h1>
     <p class="takeaway" id="takeaway">Loading…</p>
-    <p class="privacy"><span class="lock" aria-hidden="true">●</span> Private: your data is saved only in this browser. Nothing is sent to any server. Export a CSV now and then as a backup.</p>
+    <p class="privacy" data-i18n="privacy"><span class="lock" aria-hidden="true">●</span> Private: your data is saved only in this browser. Nothing is sent to any server. Export a CSV now and then as a backup.</p>
   </header>
 
-  <div class="toolbar" role="toolbar" aria-label="Data actions">
-    <button type="button" class="btn primary" id="btn-add">+ Add application</button>
-    <label class="btn" for="file-import">Import CSV</label>
+  <div class="toolbar" role="toolbar" aria-label="Data actions" data-i18n-aria="toolbar.aria">
+    <button type="button" class="btn primary" id="btn-add" data-i18n="btn.add">+ Add application</button>
+    <label class="btn" for="file-import" data-i18n="btn.import">Import CSV</label>
     <input type="file" id="file-import" accept=".csv,text/csv" hidden>
-    <button type="button" class="btn" id="btn-export">Export CSV</button>
+    <button type="button" class="btn" id="btn-export" data-i18n="btn.export">Export CSV</button>
     <span class="spacer"></span>
+    <span class="lang-switch" role="group" aria-label="Language" data-i18n-aria="lang.aria">
+      <button type="button" class="btn ghost flag" data-lang="en" aria-label="English" title="English" aria-pressed="true">
+        <svg viewBox="0 0 60 30" aria-hidden="true" focusable="false"><clipPath id="flag-uk-a"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="flag-uk-b"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#flag-uk-a)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#flag-uk-b)" stroke="#c8102e" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#c8102e" stroke-width="6"/></g></svg>
+      </button>
+      <button type="button" class="btn ghost flag" data-lang="zh" aria-label="中文" title="中文" aria-pressed="false">
+        <svg viewBox="0 0 30 20" aria-hidden="true" focusable="false"><rect width="30" height="20" fill="#de2910"/><polygon points="5.00,2.00 5.67,4.07 7.85,4.07 6.09,5.35 6.76,7.43 5.00,6.15 3.24,7.43 3.91,5.35 2.15,4.07 4.33,4.07" fill="#ffde00"/><polygon points="9.14,2.51 9.62,1.97 9.25,1.34 9.91,1.63 10.39,1.08 10.33,1.80 11.00,2.09 10.29,2.25 10.22,2.97 9.85,2.35" fill="#ffde00"/><polygon points="11.01,4.14 11.66,3.82 11.56,3.10 12.07,3.62 12.72,3.30 12.38,3.95 12.88,4.47 12.17,4.34 11.83,4.99 11.73,4.27" fill="#ffde00"/><polygon points="11.04,6.73 11.76,6.70 11.96,6.00 12.21,6.68 12.94,6.66 12.37,7.10 12.62,7.79 12.01,7.38 11.44,7.83 11.64,7.13" fill="#ffde00"/><polygon points="9.22,8.38 9.90,8.63 10.35,8.06 10.32,8.79 11.00,9.05 10.30,9.24 10.26,9.96 9.87,9.36 9.16,9.55 9.62,8.98" fill="#ffde00"/></svg>
+      </button>
+    </span>
     <button type="button" class="btn ghost" id="btn-theme"></button>
-    <button type="button" class="btn ghost" id="btn-sample">Load sample</button>
-    <button type="button" class="btn ghost danger" id="btn-clear">Clear all</button>
+    <button type="button" class="btn ghost" id="btn-sample" data-i18n="btn.sample">Load sample</button>
+    <button type="button" class="btn ghost danger" id="btn-clear" data-i18n="btn.clear">Clear all</button>
   </div>
 
   <div class="card import-bar" id="import-bar" hidden>
     <span id="import-msg"></span>
     <span class="import-actions">
-      <button type="button" class="btn primary" id="btn-import-replace">Replace my data</button>
-      <button type="button" class="btn" id="btn-import-add">Add to my data</button>
-      <button type="button" class="btn ghost" id="btn-import-cancel">Cancel</button>
+      <button type="button" class="btn primary" id="btn-import-replace" data-i18n="imp.replace">Replace my data</button>
+      <button type="button" class="btn" id="btn-import-add" data-i18n="imp.add">Add to my data</button>
+      <button type="button" class="btn ghost" id="btn-import-cancel" data-i18n="imp.cancel">Cancel</button>
     </span>
   </div>
 
   <section class="card" id="matrix-card">
-    <h2>Where each application sits</h2>
-    <p class="sub">Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.</p>
+    <h2 data-i18n="matrix.h">Where each application sits</h2>
+    <p class="sub" data-i18n="matrix.sub">Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.</p>
     <div class="mx" id="matrix"></div>
     <div class="legend">
-      <span><i class="sw s-allin"></i>All in</span>
-      <span><i class="sw s-best"></i>Best odds</span>
-      <span><i class="sw s-explain"></i>Explain motivation</span>
-      <span><i class="sw s-safety"></i>Safety net</span>
-      <span><i class="sw s-light"></i>Light touch</span>
+      <span data-i18n="strat.allin"><i class="sw s-allin"></i>All in</span>
+      <span data-i18n="strat.best"><i class="sw s-best"></i>Best odds</span>
+      <span data-i18n="strat.explain"><i class="sw s-explain"></i>Explain motivation</span>
+      <span data-i18n="strat.safety"><i class="sw s-safety"></i>Safety net</span>
+      <span data-i18n="strat.light"><i class="sw s-light"></i>Light touch</span>
     </div>
   </section>
 
-  <section aria-label="Summary numbers">
+  <section aria-label="Summary numbers" data-i18n-aria="summary.aria">
     <p class="tiles-head" id="filtered-head"></p>
     <div class="tiles" id="kpis">
-      <div class="card tile"><span class="lab">Applications</span><span class="val" data-k="apps">—</span></div>
-      <div class="card tile"><span class="lab">Interview rate</span><span class="val" data-k="rate">—</span></div>
-      <div class="card tile"><span class="lab">Offers</span><span class="val" data-k="offers">—</span></div>
-      <div class="card tile"><span class="lab">Rejected</span><span class="val" data-k="rejected">—</span></div>
-      <div class="card tile"><span class="lab">Still open</span><span class="val" data-k="open">—</span></div>
-      <div class="card tile"><span class="lab">Median days to outcome</span><span class="val" data-k="median">—</span></div>
+      <div class="card tile"><span class="lab" data-i18n="tile.apps">Applications</span><span class="val" data-k="apps">—</span></div>
+      <div class="card tile"><span class="lab" data-i18n="tile.rate">Interview rate</span><span class="val" data-k="rate">—</span></div>
+      <div class="card tile"><span class="lab" data-i18n="tile.offers">Offers</span><span class="val" data-k="offers">—</span></div>
+      <div class="card tile"><span class="lab" data-i18n="tile.rejected">Rejected</span><span class="val" data-k="rejected">—</span></div>
+      <div class="card tile"><span class="lab" data-i18n="tile.open">Still open</span><span class="val" data-k="open">—</span></div>
+      <div class="card tile"><span class="lab" data-i18n="tile.median">Median days to outcome</span><span class="val" data-k="median">—</span></div>
     </div>
   </section>
 
   <section class="card" id="timeline-card">
-    <h2>From application to outcome</h2>
-    <p class="sub">Each line runs from the application date to the outcome, or to today if still open. Point at a line for its dates. Click a company name to mark it as an offer today, Ctrl-click for rejected today, or Alt-click for an interview received (you pick the date). Undo appears at the bottom. The marker beside each name is its block (purpose and fit): click it, or use the filters below, to show only those applications. The filters apply to the summary, the chart and the table.</p>
+    <h2 data-i18n="tl.h">From application to outcome</h2>
+    <p class="sub" data-i18n="tl.sub">Each line runs from the application date to the outcome, or to today if still open. Point at a line for its dates. Click a company name to mark it as an offer today, Ctrl-click for rejected today, or Alt-click for an interview received (you pick the date). Undo appears at the bottom. The marker beside each name is its block (purpose and fit): click it, or use the filters below, to show only those applications. The filters apply to the summary, the chart and the table.</p>
     <div class="tl-filter" data-filterbar></div>
     <div class="legend legend-top">
-      <span><i class="sw dot iv"></i>Interview</span>
-      <span><i class="sw st-Offer"></i>Offer</span>
-      <span><i class="sw st-Rejected"></i>Rejected</span>
-      <span><i class="sw st-Interviewing"></i>Interviewing</span>
-      <span><i class="sw st-Waiting"></i>Waiting</span>
-      <span><i class="sw st-Withdrawn"></i>Withdrawn</span>
+      <span data-i18n="lg.interview"><i class="sw dot iv"></i>Interview</span>
+      <span data-i18n="st.Offer"><i class="sw st-Offer"></i>Offer</span>
+      <span data-i18n="st.Rejected"><i class="sw st-Rejected"></i>Rejected</span>
+      <span data-i18n="st.Interviewing"><i class="sw st-Interviewing"></i>Interviewing</span>
+      <span data-i18n="st.Waiting"><i class="sw st-Waiting"></i>Waiting</span>
+      <span data-i18n="st.Withdrawn"><i class="sw st-Withdrawn"></i>Withdrawn</span>
     </div>
     <div class="tl" id="timeline"></div>
   </section>
 
   <section class="card" id="table-card">
-    <h2>All applications</h2>
+    <h2 data-i18n="tbl.h">All applications</h2>
     <div class="tl-filter" data-filterbar></div>
-    <p class="sub">Edit any cell and the numbers, grid and timeline above update straight away. Setting the outcome to Offer, Rejected or Withdrawn fills today's date if the outcome date is empty.</p>
+    <p class="sub" data-i18n="tbl.sub">Edit any cell and the numbers, grid and timeline above update straight away. Setting the outcome to Offer, Rejected or Withdrawn fills today's date if the outcome date is empty.</p>
     <div class="tw">
       <table id="apps-table">
         <thead><tr id="thead-row"></tr></thead>
@@ -93,12 +104,13 @@
   </section>
 
   <footer class="foot">
-    <p>Data is kept in this browser's local storage under this site only. Clearing your browser data, or using a private window, removes it. Each browser and device keeps its own separate copy.</p>
+    <p data-i18n="foot">Data is kept in this browser's local storage under this site only. Clearing your browser data, or using a private window, removes it. Each browser and device keeps its own separate copy.</p>
   </footer>
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="i18n.js"></script>
 <script src="sample-data.js"></script>
 <script src="app.js"></script>
 </body>
