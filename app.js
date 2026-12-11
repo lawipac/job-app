@@ -245,6 +245,8 @@
   // ---------- Render: timeline ----------
   function renderTimeline() {
     const box = $('#timeline');
+    const oldScroll = box.querySelector('.tl-scroll');
+    const keepScroll = oldScroll ? oldScroll.scrollLeft : 0;
     box.replaceChildren();
     const rows = visible().filter((a) => a.applied).slice()
       .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
@@ -259,6 +261,7 @@
     const maxChars = Math.max(...rows.map((r) => (r.company || '(no name)').length));
     const left = Math.round(Math.min(maxChars * charW + 14, W * 0.36));
     const labelMax = Math.max(4, Math.floor((left - 12) / charW));
+    const PX_PER_DAY = 8; // below this the chart scrolls sideways instead of squeezing
 
     const today = todayStr();
     const dates = [];
@@ -268,13 +271,17 @@
     const t0 = toDate(dates[0]).getTime();
     let t1 = toDate(dates[dates.length - 1]).getTime();
     if (t1 <= t0) t1 = t0 + 864e5;
-    const x0 = left, x1 = W - 14;
+    const spanDays = (t1 - t0) / 864e5;
+    // The company labels sit in their own sticky column; the chart fills the rest of the width
+    // and grows past it (scrolling sideways) when the date range is long.
+    const CW = Math.max(W - left, Math.ceil(spanDays * PX_PER_DAY) + 48);
+    const x0 = 24, x1 = CW - 14;
     const x = (str) => x0 + ((toDate(str).getTime() - t0) / (t1 - t0)) * (x1 - x0);
 
-    const svg = s('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Timeline of ' + rows.length + ' applications from application date to outcome' });
+    const svg = s('svg', { class: 'tl-chart', width: CW, height: H, viewBox: '0 0 ' + CW + ' ' + H, role: 'img', 'aria-label': 'Timeline of ' + rows.length + ' applications from application date to outcome' });
+    const labels = s('svg', { class: 'tl-labels', width: left, height: H, viewBox: '0 0 ' + left + ' ' + H, 'aria-hidden': 'true' });
 
     // ticks
-    const spanDays = (t1 - t0) / 864e5;
     const want = Math.max(2, Math.floor((x1 - x0) / 90));
     const ticks = [];
     const steps = [1, 2, 7, 14];
@@ -305,10 +312,11 @@
     rows.forEach((r, i) => {
       const y = top + i * rowH + rowH / 2;
       const g = s('g', {});
+      const gl = s('g', {});
       const name = r.company || '(no name)';
       const lab = s('text', { x: left - 8, y, dy: '0.35em', 'text-anchor': 'end' });
       lab.textContent = name.length > labelMax ? name.slice(0, labelMax - 1) + '…' : name;
-      g.append(lab);
+      gl.append(lab);
       const closed = CLOSED.has(r.status) && r.outcome_date;
       const endStr = closed ? r.outcome_date : today;
       const xa = x(r.applied), xe = Math.max(xa, x(endStr));
@@ -316,7 +324,6 @@
       g.append(s('circle', { class: 'start', cx: xa, cy: y, r: 3 }));
       if (r.interview) g.append(s('circle', { class: 'ivdot', cx: x(r.interview), cy: y, r: 3.5 }));
       if (closed || r.status === 'Interviewing') g.append(s('rect', { class: 'end c-' + r.status, x: xe - 4, y: y - 4, width: 8, height: 8, rx: 2 }));
-      const hit = s('rect', { class: 'hit', x: 0, y: y - rowH / 2, width: W, height: rowH });
       const show = (ev) => {
         tip.replaceChildren(
           h('div', { text: name + (r.role ? ' — ' + r.role : '') + ' · ' + blockOf(r) }),
@@ -331,13 +338,20 @@
         tip.style.left = Math.max(0, Math.min(mx + 12, box.clientWidth - tw)) + 'px';
         tip.style.top = Math.max(0, my - th - 10) + 'px';
       };
-      hit.addEventListener('pointerenter', show);
-      hit.addEventListener('pointermove', show);
-      hit.addEventListener('pointerleave', () => { tip.hidden = true; });
-      g.append(hit);
+      [[g, CW], [gl, left]].forEach(([grp, w]) => {
+        const hit = s('rect', { class: 'hit', x: 0, y: y - rowH / 2, width: w, height: rowH });
+        hit.addEventListener('pointerenter', show);
+        hit.addEventListener('pointermove', show);
+        hit.addEventListener('pointerleave', () => { tip.hidden = true; });
+        grp.append(hit);
+      });
       svg.append(g);
+      labels.append(gl);
     });
-    box.append(svg, tip);
+    const inner = h('div', { class: 'tl-in' }, labels, svg);
+    const scroller = h('div', { class: 'tl-scroll' }, inner);
+    box.append(scroller, tip);
+    scroller.scrollLeft = keepScroll;
   }
 
   // ---------- Render: table ----------

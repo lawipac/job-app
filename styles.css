@@ -58,7 +58,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
-.wrap { max-width: 1200px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
+.wrap { padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
+/* Everything stays in a readable 1160px column except the timeline, which uses the full window width. */
+.wrap > :not(#timeline-card) { width: 100%; max-width: 1160px; margin-inline: auto; }
 
 h1 { font-family: var(--serif); font-weight: 400; font-size: 2rem; margin: 0; }
 h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
@@ -118,7 +120,10 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .st-Withdrawn { background: var(--withdrawn); }
 
 .tl { position: relative; min-height: 120px; }
-.tl svg { display: block; }
+.tl svg { display: block; flex: none; }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
+.tl-in { display: flex; width: max-content; }
+.tl-labels { position: sticky; left: 0; z-index: 1; background: var(--panel); }
 .tl text { font-size: 11px; fill: var(--muted); font-family: var(--sans); }
 .tl .tick text { font-size: 11px; }
 .tl .gridline { stroke: var(--grid); }
