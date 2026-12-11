@@ -247,11 +247,13 @@
     const box = $('#timeline');
     const oldScroll = box.querySelector('.tl-scroll');
     const keepScroll = oldScroll ? oldScroll.scrollLeft : 0;
-    box.replaceChildren();
+    // Measure first and swap the new content in with a single replaceChildren() at the end.
+    // Emptying the box and then measuring it forces a layout while the page is shorter, which
+    // clamps the scroll position and makes the page jump when a table cell is edited.
     const rows = visible().filter((a) => a.applied).slice()
       .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
     if (!rows.length) {
-      box.append(h('div', { class: 'empty', text: selBlock ? 'No applications with a date in this block.' : 'Applications with an application date will appear here.' }));
+      box.replaceChildren(h('div', { class: 'empty', text: selBlock ? 'No applications with a date in this block.' : 'Applications with an application date will appear here.' }));
       return;
     }
     const W = Math.max(300, box.clientWidth || 700);
@@ -350,7 +352,7 @@
     });
     const inner = h('div', { class: 'tl-in' }, labels, svg);
     const scroller = h('div', { class: 'tl-scroll' }, inner);
-    box.append(scroller, tip);
+    box.replaceChildren(scroller, tip);
     scroller.scrollLeft = keepScroll;
   }
 
