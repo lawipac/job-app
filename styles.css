@@ -59,8 +59,8 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
 .wrap { padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
-/* Everything stays in a readable 1160px column except the timeline, which uses the full window width. */
-.wrap > :not(#timeline-card) { width: 100%; max-width: 1160px; margin-inline: auto; }
+/* Everything stays in a readable 1160px column except the timeline and the table, which use the full window width. */
+.wrap > :not(#timeline-card):not(#table-card) { width: 100%; max-width: 1160px; margin-inline: auto; }
 
 h1 { font-family: var(--serif); font-weight: 400; font-size: 2rem; margin: 0; }
 h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
@@ -149,26 +149,29 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .filter button { margin-left: 8px; }
 
 .tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 1380px; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 1180px; font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 600; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); padding: 0; white-space: nowrap; position: sticky; top: 0; }
 th button { font: inherit; color: inherit; background: none; border: 0; padding: 8px 8px; cursor: pointer; width: 100%; text-align: left; }
 th button[aria-sort="ascending"]::after { content: " ▲"; font-size: 0.7em; }
 th button[aria-sort="descending"]::after { content: " ▼"; font-size: 0.7em; }
 th.static { padding: 8px; }
-td { border-bottom: 1px solid var(--line); padding: 2px 4px; vertical-align: middle; }
+td { border-bottom: 1px solid var(--line); padding: 2px 3px; vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--light); }
 td input, td select { font: inherit; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 100%; min-width: 0; }
 td input:hover, td select:hover { border-color: var(--line); }
 td input:focus, td select:focus { border-color: var(--accent); outline: none; background: var(--panel); }
-td input[type="date"] { min-width: 132px; }
-td.c-company { min-width: 150px; }
-td.c-role { min-width: 120px; }
-td.c-notes { min-width: 180px; }
-td.c-purpose select { min-width: 150px; }
-td.c-fit select { min-width: 150px; }
-td.c-status select { min-width: 125px; }
-td.c-days, td.c-block { white-space: nowrap; padding: 4px 8px; }
+/* Free-text columns (company, role, notes) take whatever width is left, notes the most.
+   The short columns shrink to their content, so the table fits the window without sideways scrolling. */
+td.c-date, td.c-purpose, td.c-fit, td.c-status, td.c-block, td.c-days { width: 1%; }
+td.c-notes { width: 32%; min-width: 100px; }
+td.c-company { width: 16%; min-width: 110px; }
+td.c-role { width: 16%; min-width: 100px; }
+td.c-date input { min-width: 124px; }
+td.c-purpose select { min-width: 138px; }
+td.c-fit select { min-width: 136px; }
+td.c-status select { min-width: 112px; }
+td.c-days, td.c-block { white-space: nowrap; padding: 4px 5px; }
 .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.78rem; }
 .status-wrap { display: flex; align-items: center; gap: 2px; }
 .status-wrap .sw { margin: 0 0 0 6px; flex: none; border-radius: 50%; }
