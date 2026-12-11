@@ -7,6 +7,7 @@ Static single-page app (index.html, styles.css, app.js, i18n.js, theme.js, sampl
 - Every edit in the table saves right away and updates the headline sentence, the KPI tiles, the grid and the timeline.
 - CSV import (replace or add, duplicates skipped by company + applied date) and export (UTF-8 BOM, guarded against formula injection).
 - Notes: shown inline in the table when the table card is at least 1500px wide (`NOTES_INLINE_MIN` in app.js), otherwise each cell is a summary button that opens a popup dialog with the same editor.
+- PDF: the "Save as PDF" button (and Ctrl+P) builds a separate landscape report (`buildReport` in app.js, `.print-report` in styles.css) from the current data and filter, then uses the browser print dialog. No library, nothing uploaded. Keep the report in step when the grid, tiles, chart or table change.
 
 ## Data model
 One application = company, role, purpose (P1–P5), fit (F0, F0.5, F1–F4), applied, interview, status (Waiting/Interviewing/Offer/Rejected/Withdrawn), outcome_date, notes. Dates are YYYY-MM-DD. Notes are a list of `{date, text}` entries (date filled in automatically when added); in the CSV the notes column holds that list as JSON. Plain-text notes (old data, hand-made CSVs) are split into one note per line, dated with the application date. Block = purpose-fit.

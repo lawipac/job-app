@@ -281,8 +281,43 @@ tr.flash { animation: flash 1.2s ease-out; }
   .card { padding: 14px; }
 }
 
+/* ---- PDF report: app.js builds .print-report just before printing; it is never shown on screen ---- */
+.print-report { display: none; }
+@page { size: landscape; margin: 8mm; @bottom-right { content: counter(page) " / " counter(pages); font-size: 9px; color: #777; } }
 @media print {
-  .toolbar, .import-bar, .del, .toast { display: none !important; }
-  body { background: #fff; }
-  .card { break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { background: #fff !important; }
+  body > main, .toast, .dlg-back, .pop { display: none !important; }
+  .print-report { display: block; width: 980px; margin: 0 auto; color: #1f1e1d; font-family: var(--sans); font-size: 11px; }
+  .print-report h1 { font-family: var(--serif); font-size: 22px; margin: 0; font-weight: 600; }
+  .print-report h2 { font-size: 13px; margin: 0 0 6px; }
+  .print-report h2.rp-gap { margin-top: 12px; font-weight: 500; color: var(--muted); }
+  .rp-meta { margin: 2px 0 8px; color: var(--muted); }
+  .rp-sec { break-inside: avoid; margin-bottom: 8px; }
+  .rp-break { break-before: page; }
+  .print-report .takeaway { margin: 0 0 10px; font-size: 12px; }
+  .print-report .grid { min-width: 0; gap: 3px; }
+  .print-report .cell { padding: 3px 2px; cursor: default; }
+  .print-report .cell .n { font-size: 15px; }
+  .print-report .cell .s { font-size: 9px; }
+  .print-report .rl, .print-report .hd { font-size: 10px; }
+  .print-report .legend { margin-top: 6px; font-size: 10px; }
+  .print-report .tiles { grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .print-report .tile { padding: 6px 10px; }
+  .print-report .tile .lab { font-size: 10px; }
+  .print-report .tile .val { font-size: 20px; }
+  .print-report .tl { min-height: 0; }
+  .rp-key { margin: 0 0 6px; color: var(--muted); font-size: 10px; }
+  .rp-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 10px; }
+  .rp-table thead { display: table-header-group; }
+  .rp-table th { position: static; text-align: left; font-weight: 600; color: #1f1e1d; background: transparent; padding: 4px 6px; border-bottom: 1.5px solid #888; white-space: normal; }
+  .rp-table td { padding: 3px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  .rp-table tr { break-inside: avoid; }
+  .rp-table .c-co { font-weight: 600; }
+  .rp-table .nw { white-space: nowrap; }
+  .rp-table .num { text-align: right; }
+  .rp-table .chip { font-size: 9px; padding: 0 6px; white-space: nowrap; }
+  .rp-notes div + div { margin-top: 2px; }
+  .rp-notes .nd { color: var(--muted); font-size: 9px; }
+  .rp-tablesec { break-inside: auto; }
 }

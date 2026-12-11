@@ -330,24 +330,31 @@
   }
 
   // ---------- Render: timeline ----------
-  function renderTimeline() {
-    const box = $('#timeline');
+  const timelineRows = () => visible().filter((a) => a.applied).slice()
+    .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
+
+  // renderTimeline() draws the on-screen chart. The PDF report calls it with options: box (where to draw),
+  // width (px to fit into), fit (squeeze the date range into that width), static (no tooltips or clicks),
+  // rows (only these rows, for one page of a long chart) and rowH (row height).
+  function renderTimeline(opt) {
+    const o = opt && typeof opt === 'object' ? opt : {};
+    const box = o.box || $('#timeline');
     const oldScroll = box.querySelector('.tl-scroll');
     const keepScroll = oldScroll ? oldScroll.scrollLeft : 0;
     // Measure first and swap the new content in with a single replaceChildren() at the end.
     // Emptying the box and then measuring it forces a layout while the page is shorter, which
     // clamps the scroll position and makes the page jump when a table cell is edited.
-    const rows = visible().filter((a) => a.applied).slice()
-      .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
-    if (!rows.length) {
+    const allRows = timelineRows();
+    const rows = o.rows || allRows;
+    if (!allRows.length) {
       box.replaceChildren(h('div', { class: 'empty', text: isFiltered() ? t('tl.emptyFiltered') : t('tl.empty') }));
       return;
     }
-    const W = Math.max(300, box.clientWidth || 700);
-    const rowH = 15, top = 26, bottom = 8;
+    const W = o.width || Math.max(300, box.clientWidth || 700);
+    const rowH = o.rowH || 15, top = 26, bottom = 8;
     const H = top + rows.length * rowH + bottom;
     const charW = 6.4;
-    const maxChars = Math.max(...rows.map((r) => (r.company || t('tl.noName')).length));
+    const maxChars = Math.max(...allRows.map((r) => (r.company || t('tl.noName')).length));
     const mkW = 50; // width of the block marker (P1-F1) shown right of each name
     const left = Math.round(Math.min(maxChars * charW + 14 + mkW + 6, W * 0.4));
     const labelMax = Math.max(4, Math.floor((left - mkW - 18) / charW));
@@ -355,7 +362,7 @@
 
     const today = todayStr();
     const dates = [];
-    rows.forEach((r) => { dates.push(r.applied); if (r.interview) dates.push(r.interview); if (r.outcome_date) dates.push(r.outcome_date); });
+    allRows.forEach((r) => { dates.push(r.applied); if (r.interview) dates.push(r.interview); if (r.outcome_date) dates.push(r.outcome_date); });
     dates.push(today);
     dates.sort();
     const t0 = toDate(dates[0]).getTime();
@@ -364,7 +371,7 @@
     const spanDays = (t1 - t0) / 864e5;
     // The company labels sit in their own sticky column; the chart fills the rest of the width
     // and grows past it (scrolling sideways) when the date range is long.
-    const CW = Math.max(W - left, Math.ceil(spanDays * PX_PER_DAY) + 48);
+    const CW = o.fit ? W - left : Math.max(W - left, Math.ceil(spanDays * PX_PER_DAY) + 48);
     const x0 = 24, x1 = CW - 14;
     const x = (str) => x0 + ((toDate(str).getTime() - t0) / (t1 - t0)) * (x1 - x0);
 
@@ -430,7 +437,7 @@
         tip.style.left = Math.max(0, Math.min(mx + 12, box.clientWidth - tw)) + 'px';
         tip.style.top = Math.max(0, my - th - 10) + 'px';
       };
-      [[g, CW, false], [gl, left, true]].forEach(([grp, w, isLabel]) => {
+      if (!o.static) [[g, CW, false], [gl, left, true]].forEach(([grp, w, isLabel]) => {
         const hit = s('rect', { class: isLabel ? 'hit lab-hit' : 'hit', x: 0, y: y - rowH / 2, width: w, height: rowH });
         hit.addEventListener('pointerenter', show);
         hit.addEventListener('pointermove', show);
@@ -445,15 +452,18 @@
       const mkText = s('text', { x: left - mkW / 2 - 5, y, dy: '0.35em', 'text-anchor': 'middle' });
       mkText.textContent = blockOf(r);
       mk.append(mkText);
-      mk.addEventListener('pointerenter', show);
-      mk.addEventListener('pointermove', show);
-      mk.addEventListener('pointerleave', () => { tip.hidden = true; });
-      mk.addEventListener('click', (ev) => { ev.stopPropagation(); toggleBlock(r.purpose, r.fit); });
+      if (!o.static) {
+        mk.addEventListener('pointerenter', show);
+        mk.addEventListener('pointermove', show);
+        mk.addEventListener('pointerleave', () => { tip.hidden = true; });
+        mk.addEventListener('click', (ev) => { ev.stopPropagation(); toggleBlock(r.purpose, r.fit); });
+      }
       gl.append(mk);
       svg.append(g);
       labels.append(gl);
     });
     const inner = h('div', { class: 'tl-in' }, labels, svg);
+    if (o.static) { box.replaceChildren(inner); return; }
     const scroller = h('div', { class: 'tl-scroll' }, inner);
     box.replaceChildren(scroller, tip);
     scroller.scrollLeft = keepScroll;
@@ -522,18 +532,23 @@
   }
 
   const wantCompactNotes = () => $('#table-card').clientWidth < NOTES_INLINE_MIN;
-  function renderTable() {
-    const tb = $('#tbody');
-    compactNotes = wantCompactNotes();
-    $('#apps-table').classList.toggle('compact-notes', compactNotes);
-    tb.replaceChildren();
-    const rows = visible().slice().sort((a, b) => {
+  // The applications that match the filter, in the table's current sort order (the PDF uses it too).
+  function tableRows() {
+    return visible().slice().sort((a, b) => {
       const va = sortValue(a, sortKey), vb = sortValue(b, sortKey);
       if (va === vb) return 0;
       if (va === '' ) return 1;
       if (vb === '') return -1;
       return va < vb ? -sortDir : sortDir;
     });
+  }
+
+  function renderTable() {
+    const tb = $('#tbody');
+    compactNotes = wantCompactNotes();
+    $('#apps-table').classList.toggle('compact-notes', compactNotes);
+    tb.replaceChildren();
+    const rows = tableRows();
     if (!rows.length) {
       tb.append(h('tr', null, h('td', { class: 'empty-row', colspan: COLS.length, text: apps.length ? t('tbl.noMatch') : t('tbl.empty') })));
       return;
@@ -1001,6 +1016,91 @@
     renderAll();
   }
 
+  // ---------- PDF report ----------
+  // "Save as PDF" uses the browser's print dialog (choose "Save as PDF" as the printer), so no library is needed.
+  // Just before printing we build a separate landscape report from the current data and filter; the normal
+  // page is hidden by the print styles. The same happens for Ctrl+P.
+  const REPORT_W = 980; // px; fits a landscape A4 or Letter page with 8mm margins
+  const ROWS_PER_PAGE = 40; // chart rows that fit under a heading on one landscape page
+  let reportEl = null;
+  let themeSaved = null;
+
+  const cloneOf = (sel) => { const c = $(sel).cloneNode(true); c.removeAttribute('id'); return c; };
+
+  function buildReport() {
+    const rep = h('div', { class: 'print-report', id: 'print-report' });
+    const rows = tableRows();
+    const meta = t('pdf.generated', { d: fmtLong(todayStr()) })
+      + (isFiltered() ? ' · ' + t('pdf.filtered', { what: filterWhat(), n: rows.length, total: apps.length }) : '');
+    rep.append(h('header', { class: 'rp-head' }, h('h1', { text: t('doc.title') }), h('p', { class: 'rp-meta', text: meta })));
+
+    // page 1: headline, grid, summary
+    const first = h('section', { class: 'rp-sec' });
+    first.append(cloneOf('#takeaway'), h('h2', { text: t('matrix.h') }), cloneOf('#matrix'), cloneOf('#matrix-card .legend'),
+      h('h2', { class: 'rp-gap', text: $('#filtered-head').textContent }), cloneOf('#kpis'));
+    rep.append(first);
+
+    // the chart, split over as many pages as it needs
+    const tl = timelineRows();
+    if (tl.length) {
+      const chunks = Math.ceil(tl.length / ROWS_PER_PAGE), per = Math.ceil(tl.length / chunks);
+      for (let i = 0; i < chunks; i++) {
+        const box = h('div', { class: 'tl' });
+        rep.append(h('section', { class: 'rp-sec rp-break' },
+          h('h2', { text: t('tl.h') + (i ? ' ' + t('pdf.cont', { n: i + 1 }) : '') }),
+          cloneOf('#timeline-card .legend'), box));
+        renderTimeline({ box, width: REPORT_W, fit: true, static: true, rows: tl.slice(i * per, (i + 1) * per), rowH: 15 });
+      }
+    }
+
+    // the table, with every dated note
+    const key = h('p', { class: 'rp-key' },
+      h('b', { text: t('col.purpose') + ': ' }), purposeList().map(([c, n]) => c + ' ' + n).join(' · '), ' — ',
+      h('b', { text: t('col.fit') + ': ' }), fitList().map(([c, n]) => c + ' ' + n).join(' · '));
+    const heads = ['col.company', 'col.role', 'col.block', 'col.applied', 'col.interview', 'col.outcome', 'col.outcomeDate', 'col.days', 'col.notes'];
+    const table = h('table', { class: 'rp-table' }, h('thead', null, h('tr', null, ...heads.map((k) => h('th', { text: t(k) })))));
+    const tb = h('tbody');
+    rows.forEach((a) => {
+      const d = daysTo(a);
+      tb.append(h('tr', null,
+        h('td', { class: 'c-co', text: a.company || t('tl.noName') }),
+        h('td', { text: a.role }),
+        h('td', null, h('span', { class: 'chip s-' + strategy(a.purpose, a.fit), text: blockOf(a) })),
+        h('td', { class: 'nw', text: fmtLong(a.applied) }),
+        h('td', { class: 'nw', text: fmtLong(a.interview) }),
+        h('td', { class: 'nw' }, h('i', { class: 'sw st-' + a.status }), ' ' + t('st.' + a.status)),
+        h('td', { class: 'nw', text: fmtLong(a.outcome_date) }),
+        h('td', { class: 'num', text: d === null ? '' : String(d) }),
+        h('td', { class: 'rp-notes' }, ...a.notes.map((n) => h('div', null, h('span', { class: 'nd', text: fmtLong(n.date) }), ' ' + n.text)))));
+    });
+    if (!rows.length) tb.append(h('tr', null, h('td', { colspan: heads.length, text: apps.length ? t('tbl.noMatch') : t('tbl.empty') })));
+    table.append(tb);
+    rep.append(h('section', { class: 'rp-sec rp-break rp-tablesec' }, h('h2', { text: t('tbl.h') }), key, table));
+    return rep;
+  }
+
+  function preparePrint() {
+    cleanupPrint();
+    try {
+      reportEl = buildReport();
+      document.body.append(reportEl);
+    } catch (e) { console.warn('Could not build the report', e); }
+    themeSaved = { value: document.documentElement.getAttribute('data-theme') };
+    document.documentElement.setAttribute('data-theme', 'light'); // always print on white
+  }
+  function cleanupPrint() {
+    if (reportEl) { reportEl.remove(); reportEl = null; }
+    if (themeSaved) {
+      if (themeSaved.value === null) document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', themeSaved.value);
+      themeSaved = null;
+    }
+  }
+  function savePdf() {
+    toast(t('pdf.hint'));
+    setTimeout(() => window.print(), 300);
+  }
+
   // ---------- Update check ----------
   // The one network request this page makes: it re-downloads this site's own files (same origin, nothing is
   // sent). Each file is read from the browser's saved copy first, then fetched again bypassing that copy, so
@@ -1046,6 +1146,9 @@
     });
     document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
     $('#btn-update').addEventListener('click', checkForUpdates);
+    $('#btn-pdf').addEventListener('click', savePdf);
+    window.addEventListener('beforeprint', preparePrint);
+    window.addEventListener('afterprint', cleanupPrint);
     $('#file-import').addEventListener('change', onImportFile);
     $('#btn-import-replace').addEventListener('click', () => {
       if (apps.length && !window.confirm(t('imp.confirmReplace', { n: apps.length }))) return;
