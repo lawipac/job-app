@@ -7,6 +7,8 @@
 
   // ---------- Constants ----------
   const KEY = 'jobhunt.v1';
+  const THEME_KEY = 'jobhunt.theme'; // 'light' | 'dark'; absent = follow the system
+  const THEMES = [['auto', '◐ Theme: auto'], ['light', '☀ Theme: light'], ['dark', '☾ Theme: dark']];
   const PURPOSES = [
     ['P1', 'Destination', 'Ideal job'],
     ['P2', 'Gateway', 'Must-have step'],
@@ -139,6 +141,19 @@
     };
     if (!a.status) a.status = a.outcome_date ? 'Rejected' : a.interview ? 'Interviewing' : 'Waiting';
     return a;
+  }
+
+  // ---------- Theme ----------
+  function readTheme() {
+    try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; }
+  }
+  function applyTheme(mode) {
+    if (mode === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', mode);
+    const b = $('#btn-theme');
+    const [, label] = THEMES.find((t) => t[0] === mode);
+    b.textContent = label;
+    b.title = 'Colour theme: ' + mode + '. Click to switch (auto follows your system).';
   }
 
   // ---------- Storage ----------
@@ -777,6 +792,12 @@
     $('#btn-export').addEventListener('click', exportCSV);
     $('#btn-sample').addEventListener('click', loadSample);
     $('#btn-clear').addEventListener('click', clearAll);
+    applyTheme(readTheme());
+    $('#btn-theme').addEventListener('click', () => {
+      const next = THEMES[(THEMES.findIndex((t) => t[0] === readTheme()) + 1) % THEMES.length][0];
+      try { if (next === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch (e) { toast('Could not remember the theme: browser storage is blocked.'); }
+      applyTheme(next);
+    });
     $('#file-import').addEventListener('change', onImportFile);
     $('#btn-import-replace').addEventListener('click', () => {
       if (apps.length && !window.confirm('Replace your ' + apps.length + ' applications with the imported ones?')) return;
@@ -786,7 +807,10 @@
     $('#btn-import-cancel').addEventListener('click', () => { pendingImport = null; $('#import-bar').hidden = true; });
 
     // Keep several open tabs of this site in step.
-    window.addEventListener('storage', (e) => { if (e.key === KEY) { load(); renderAll(); } });
+    window.addEventListener('storage', (e) => {
+      if (e.key === KEY) { load(); renderAll(); }
+      else if (e.key === THEME_KEY || e.key === null) applyTheme(readTheme());
+    });
 
     // Redraw the timeline when its width changes.
     let lastW = 0, raf = 0;

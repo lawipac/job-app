@@ -29,8 +29,11 @@
   color-scheme: light dark;
 }
 
+/* Theme: with nothing chosen the page follows the system; the Theme button in the toolbar can force light or dark
+   by setting data-theme on <html> (see theme.js and app.js). The dark colours appear twice on purpose:
+   once for "system is dark and nothing forced" and once for "dark forced". */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1d1c1a;
     --panel: #262523;
     --fg: #ecebe6;
@@ -53,6 +56,31 @@
     --withdrawn: #afa9ec;
     --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
   }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+    --bg: #1d1c1a;
+    --panel: #262523;
+    --fg: #ecebe6;
+    --muted: #a3a19a;
+    --line: #3a3936;
+    --line-strong: #4d4b47;
+    --accent: #6ea0f2;
+    --accent-fg: #10223f;
+    --danger: #f2877e;
+    --grid: #302f2c;
+    --allin: rgba(240, 153, 123, 0.20);
+    --best: rgba(93, 202, 165, 0.18);
+    --explain: rgba(239, 159, 39, 0.20);
+    --safety: rgba(175, 169, 236, 0.20);
+    --light: rgba(180, 178, 169, 0.06);
+    --ok: #5dcaa5;
+    --bad: #f0997b;
+    --warn: #ef9f27;
+    --wait: #888780;
+    --withdrawn: #afa9ec;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }

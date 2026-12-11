@@ -3,7 +3,7 @@
 Static single-page app (index.html, styles.css, app.js, sample-data.js) to be hosted at https://jobapplication.lawipac.com/. No build step, no libraries, no network calls.
 
 ## Design rules
-- Privacy first: all data lives in each visitor's browser (localStorage key `jobhunt.v1`). Never add analytics, CDNs or any request that sends data out. Keep the CSP in index.html (`connect-src 'none'`, `script-src 'self'`, `style-src 'self'`), so no inline scripts or `style=` attributes. Setting `el.style.x` from JS is fine.
+- Privacy first: all data lives in each visitor's browser (localStorage key `jobhunt.v1`; the colour theme choice is the only other thing stored, under `jobhunt.theme`). Never add analytics, CDNs or any request that sends data out. Keep the CSP in index.html (`connect-src 'none'`, `script-src 'self'`, `style-src 'self'`), so no inline scripts or `style=` attributes. Setting `el.style.x` from JS is fine.
 - Every edit in the table saves right away and updates the headline sentence, the KPI tiles, the grid and the timeline.
 - CSV import (replace or add, duplicates skipped by company + applied date) and export (UTF-8 BOM, guarded against formula injection).
 
