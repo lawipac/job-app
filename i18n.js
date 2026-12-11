@@ -21,11 +21,15 @@ window.JOBHUNT_I18N = {
     'imp.err.read': 'Could not read that file.',
 
     'matrix.h': 'Where each application sits',
-    'matrix.sub': 'Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.',
+    'matrix.sub': 'Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear. The totals count applications, interviews, offers and rejections.',
     'matrix.aria': 'Applications by purpose and fit',
     'matrix.corner': 'Purpose ↓  Fit →',
     'matrix.cellAria': '{k}: {n} applications, {iv} interviews, {off} offers',
     'matrix.cellSub': '{iv} int · {off} off',
+    'matrix.total': 'Total',
+    'matrix.totSub': '{iv} int · {off} off · {rej} rej',
+    'matrix.totalOf': 'Total {k}',
+    'matrix.totAria': '{k}: {n} applications, {iv} interviews, {off} offers, {rej} rejected',
     'strat.allin': 'All in', 'strat.best': 'Best odds', 'strat.explain': 'Explain motivation', 'strat.safety': 'Safety net', 'strat.light': 'Light touch',
 
     'tile.apps': 'Applications', 'tile.rate': 'Interview rate', 'tile.offers': 'Offers', 'tile.rejected': 'Rejected', 'tile.open': 'Still open', 'tile.median': 'Median days to outcome',
@@ -122,11 +126,15 @@ window.JOBHUNT_I18N = {
     'imp.err.read': '无法读取该文件。',
 
     'matrix.h': '各项申请的分布',
-    'matrix.sub': '按目的与匹配度分类。每个方块先显示申请数，再显示面试数和录用数。点击方块可筛选时间线和表格；再次点击取消筛选。',
+    'matrix.sub': '按目的与匹配度分类。每个方块先显示申请数，再显示面试数和录用数。点击方块可筛选时间线和表格；再次点击取消筛选。合计行和列统计申请、面试、录用和被拒数。',
     'matrix.aria': '按目的与匹配度统计的申请',
     'matrix.corner': '目的 ↓  匹配度 →',
     'matrix.cellAria': '{k}：{n} 项申请，{iv} 次面试，{off} 个录用',
     'matrix.cellSub': '{iv} 面试 · {off} 录用',
+    'matrix.total': '合计',
+    'matrix.totSub': '{iv} 面试 · {off} 录用 · {rej} 被拒',
+    'matrix.totalOf': '{k} 合计',
+    'matrix.totAria': '{k}：{n} 项申请，{iv} 次面试，{off} 个录用，{rej} 个被拒',
     'strat.allin': '全力以赴', 'strat.best': '胜算最大', 'strat.explain': '需说明动机', 'strat.safety': '保底选择', 'strat.light': '轻度尝试',
 
     'tile.apps': '申请数', 'tile.rate': '面试率', 'tile.offers': '录用', 'tile.rejected': '被拒', 'tile.open': '进行中', 'tile.median': '出结果的中位天数',

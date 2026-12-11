@@ -280,15 +280,27 @@
   // ---------- Render: matrix ----------
   function renderMatrix() {
     const box = $('#matrix');
-    const agg = {};
+    // Per-block counts, plus the same four numbers summed for each row, each column and the whole grid.
+    const agg = {}, rowSum = {}, colSum = {}, all = { n: 0, iv: 0, off: 0, rej: 0 };
+    const bump = (r, a) => { r.n++; if (interviewed(a)) r.iv++; if (a.status === 'Offer') r.off++; if (a.status === 'Rejected') r.rej++; };
     apps.forEach((a) => {
       const k = blockOf(a);
-      const r = agg[k] || (agg[k] = { n: 0, iv: 0, off: 0 });
-      r.n++; if (interviewed(a)) r.iv++; if (a.status === 'Offer') r.off++;
+      bump(agg[k] || (agg[k] = { n: 0, iv: 0, off: 0, rej: 0 }), a);
+      bump(rowSum[a.purpose] || (rowSum[a.purpose] = { n: 0, iv: 0, off: 0, rej: 0 }), a);
+      bump(colSum[a.fit] || (colSum[a.fit] = { n: 0, iv: 0, off: 0, rej: 0 }), a);
+      bump(all, a);
     });
+    const totalCell = (label, r) => {
+      const c = h('div', { class: 'cell tot' + (r.n ? '' : ' zero'), role: 'gridcell',
+        'aria-label': t('matrix.totAria', { k: label, n: r.n, iv: r.iv, off: r.off, rej: r.rej }) },
+        h('span', { class: 'n', text: String(r.n) }));
+      if (r.n) c.append(h('span', { class: 's tots' }, ...t('matrix.totSub', { iv: r.iv, off: r.off, rej: r.rej }).split(' · ').map((x) => h('span', { text: x }))));
+      return c;
+    };
     const g = h('div', { class: 'grid', role: 'grid', 'aria-label': t('matrix.aria') });
     g.append(h('div', { class: 'hd', text: t('matrix.corner') }));
     fitList().forEach(([f, name]) => g.append(h('div', { class: 'hd' }, h('b', { text: f }), name)));
+    g.append(h('div', { class: 'hd' }, h('b', { text: t('matrix.total') })));
     purposeList().forEach(([p, name, desc]) => {
       g.append(h('div', { class: 'rl', title: desc }, h('b', { text: name }), p));
       F_CODES.forEach((f) => {
@@ -306,7 +318,11 @@
         if (r.n) c.append(h('span', { class: 's', text: t('matrix.cellSub', { iv: r.iv, off: r.off }) }));
         g.append(c);
       });
+      g.append(totalCell(t('matrix.totalOf', { k: p }), rowSum[p] || { n: 0, iv: 0, off: 0, rej: 0 }));
     });
+    g.append(h('div', { class: 'rl' }, h('b', { text: t('matrix.total') })));
+    F_CODES.forEach((f) => g.append(totalCell(t('matrix.totalOf', { k: f }), colSum[f] || { n: 0, iv: 0, off: 0, rej: 0 })));
+    g.append(totalCell(t('matrix.total'), all));
     box.replaceChildren(g);
   }
 

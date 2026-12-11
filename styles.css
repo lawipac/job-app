@@ -124,7 +124,7 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .tile .val { font-family: var(--serif); font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
 .mx { overflow-x: auto; }
-.grid { display: grid; grid-template-columns: minmax(110px, 1.3fr) repeat(6, minmax(64px, 1fr)); gap: 4px; min-width: 520px; }
+.grid { display: grid; grid-template-columns: minmax(110px, 1.3fr) repeat(6, minmax(64px, 1fr)) minmax(84px, 1.1fr); gap: 4px; min-width: 620px; }
 .hd { font-size: 0.8rem; text-align: center; color: var(--muted); align-self: end; padding: 2px; }
 .hd b, .rl b { display: block; color: var(--fg); font-weight: 600; }
 .rl { font-size: 0.8rem; color: var(--muted); align-self: center; padding: 6px 6px 6px 0; }
@@ -132,6 +132,12 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .cell .n { display: block; font-size: 1.2rem; font-weight: 600; }
 .cell .s { font-size: 0.72rem; color: var(--muted); }
 .cell.zero { opacity: 0.5; }
+.cell.tot { cursor: default; border-color: var(--line); background: var(--panel); }
+.cell.tot:hover { border-color: var(--line); }
+.cell.tot { padding-left: 2px; padding-right: 2px; }
+.cell.tot .s { display: block; font-size: 0.68rem; }
+.cell.tot .tots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 7px; }
+.cell.tot .tots span { white-space: nowrap; }
 .cell.sel { border-color: var(--fg); }
 .cell:hover { border-color: var(--line-strong); }
 .cell.sel:hover { border-color: var(--fg); }
