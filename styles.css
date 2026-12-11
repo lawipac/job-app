@@ -269,6 +269,8 @@ tr.flash { animation: flash 1.2s ease-out; }
 
 .foot { color: var(--muted); font-size: 0.8rem; }
 .foot p { margin: 0; }
+.foot .upd { margin-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.foot .upd .btn { font-size: 0.8rem; padding: 4px 10px; }
 
 .toast { z-index: 60; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 0.9rem; box-shadow: var(--shadow); z-index: 20; max-width: 90vw; }
 

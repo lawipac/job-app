@@ -1,9 +1,9 @@
 # Job hunt dashboard
 
-Static single-page app (index.html, styles.css, app.js, i18n.js, theme.js, sample-data.js, plus favicon.svg, favicon.ico and apple-touch-icon.png) to be hosted at https://jobapplication.lawipac.com/. No build step, no libraries, no network calls.
+Static single-page app (index.html, styles.css, app.js, i18n.js, theme.js, sample-data.js, plus favicon.svg, favicon.ico and apple-touch-icon.png) to be hosted at https://jobapplication.lawipac.com/. No build step, no libraries. The only network request is the footer's "Check for updates" button, which re-downloads the site's own files (same origin, nothing sent).
 
 ## Design rules
-- Privacy first: all data lives in each visitor's browser (localStorage key `jobhunt.v1`; the only other things stored are the colour theme choice, under `jobhunt.theme`, and the language choice, under `jobhunt.lang`). Never add analytics, CDNs or any request that sends data out. Keep the CSP in index.html (`connect-src 'none'`, `script-src 'self'`, `style-src 'self'`), so no inline scripts or `style=` attributes. Setting `el.style.x` from JS is fine.
+- Privacy first: all data lives in each visitor's browser (localStorage key `jobhunt.v1`; the only other things stored are the colour theme choice, under `jobhunt.theme`, and the language choice, under `jobhunt.lang`). Never add analytics, CDNs or any request that sends data out. Keep the CSP in index.html (`connect-src 'self'`, needed only by the update button; `script-src 'self'`; `style-src 'self'`), so no inline scripts or `style=` attributes. Setting `el.style.x` from JS is fine.
 - Every edit in the table saves right away and updates the headline sentence, the KPI tiles, the grid and the timeline.
 - CSV import (replace or add, duplicates skipped by company + applied date) and export (UTF-8 BOM, guarded against formula injection).
 - Notes: shown inline in the table when the table card is at least 1500px wide (`NOTES_INLINE_MIN` in app.js), otherwise each cell is a summary button that opens a popup dialog with the same editor.

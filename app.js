@@ -987,6 +987,7 @@
     const meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', t('doc.description'));
     applyStatic();
+    $('#upd-msg').textContent = '';
     document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang ? 'true' : 'false'));
     closePop();
     closeNotesDialog();
@@ -998,6 +999,36 @@
     renderImportMsg();
     renderHead();
     renderAll();
+  }
+
+  // ---------- Update check ----------
+  // The one network request this page makes: it re-downloads this site's own files (same origin, nothing is
+  // sent). Each file is read from the browser's saved copy first, then fetched again bypassing that copy, so
+  // an old saved copy is replaced and detected. If anything differs, the page reloads with the new files.
+  const SITE_FILES = [location.href.split('#')[0], 'styles.css', 'theme.js', 'i18n.js', 'sample-data.js', 'app.js'];
+  async function checkForUpdates() {
+    const btn = $('#btn-update'), msg = $('#upd-msg');
+    btn.disabled = true;
+    msg.textContent = t('upd.checking');
+    try {
+      const saved = await Promise.all(SITE_FILES.map((u) => fetch(u, { cache: 'force-cache' }).then((r) => r.text()).catch(() => null)));
+      const fresh = await Promise.all(SITE_FILES.map((u) => fetch(u, { cache: 'reload' }).then((r) => { if (!r.ok) throw new Error(r.status); return r; })));
+      const bodies = await Promise.all(fresh.map((r) => r.text()));
+      const changed = bodies.some((b, i) => saved[i] !== null && saved[i] !== b);
+      // Also catches a page that is older than the copy now saved (for example, updated by another tab).
+      const lm = Date.parse(fresh[0].headers.get('last-modified') || '');
+      const loaded = Date.parse(document.lastModified);
+      const newer = !Number.isNaN(lm) && !Number.isNaN(loaded) && lm - loaded > 1500;
+      if (changed || newer) {
+        msg.textContent = t('upd.found');
+        setTimeout(() => location.reload(), 600);
+        return;
+      }
+      msg.textContent = t('upd.latest');
+    } catch (e) {
+      msg.textContent = t('upd.fail');
+    }
+    btn.disabled = false;
   }
 
   // ---------- Wire up ----------
@@ -1014,6 +1045,7 @@
       applyTheme(next);
     });
     document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+    $('#btn-update').addEventListener('click', checkForUpdates);
     $('#file-import').addEventListener('change', onImportFile);
     $('#btn-import-replace').addEventListener('click', () => {
       if (apps.length && !window.confirm(t('imp.confirmReplace', { n: apps.length }))) return;
