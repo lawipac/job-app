@@ -32,7 +32,7 @@
 
   // ---------- State ----------
   let apps = [];
-  let selBlock = null;
+  let fltP = '', fltF = ''; // purpose / fit filter ('' = any); both set = one block
   let sortKey = 'applied';
   let sortDir = -1;
   let pendingImport = null;
@@ -182,7 +182,11 @@
     const median = days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : Math.round((days[days.length / 2 - 1] + days[days.length / 2]) / 2)) : null;
     return { n, iv, rate: n ? Math.round((iv / n) * 100) : 0, offers, rejected, open, median };
   }
-  const visible = () => (selBlock ? apps.filter((a) => blockOf(a) === selBlock) : apps);
+  const isFiltered = () => !!(fltP || fltF);
+  const clearFilter = () => { fltP = ''; fltF = ''; };
+  const visible = () => (isFiltered() ? apps.filter((a) => (!fltP || a.purpose === fltP) && (!fltF || a.fit === fltF)) : apps);
+  // Pick one block (purpose and fit together); picking the block that is already chosen clears the filter.
+  function toggleBlock(p, f) { if (fltP === p && fltF === f) clearFilter(); else { fltP = p; fltF = f; } renderAll(); }
 
   // ---------- Render: headline ----------
   function renderTop() {
@@ -229,8 +233,8 @@
       FITS.forEach(([f]) => {
         const k = p + '-' + f;
         const r = agg[k] || { n: 0, iv: 0, off: 0 };
-        const on = selBlock === k;
-        const toggle = () => { selBlock = on ? null : k; renderAll(); };
+        const on = fltP === p && fltF === f;
+        const toggle = () => toggleBlock(p, f);
         const c = h('div', {
           class: 'cell s-' + strategy(p, f) + (r.n ? '' : ' zero') + (on ? ' sel' : ''),
           role: 'button', tabindex: '0', 'aria-pressed': on ? 'true' : 'false',
@@ -256,7 +260,7 @@
     const rows = visible().filter((a) => a.applied).slice()
       .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
     if (!rows.length) {
-      box.replaceChildren(h('div', { class: 'empty', text: selBlock ? 'No applications with a date in this block.' : 'Applications with an application date will appear here.' }));
+      box.replaceChildren(h('div', { class: 'empty', text: isFiltered() ? 'No applications with a date match this filter.' : 'Applications with an application date will appear here.' }));
       return;
     }
     const W = Math.max(300, box.clientWidth || 700);
@@ -264,8 +268,9 @@
     const H = top + rows.length * rowH + bottom;
     const charW = 6.4;
     const maxChars = Math.max(...rows.map((r) => (r.company || '(no name)').length));
-    const left = Math.round(Math.min(maxChars * charW + 14, W * 0.36));
-    const labelMax = Math.max(4, Math.floor((left - 12) / charW));
+    const mkW = 50; // width of the block marker (P1-F1) shown right of each name
+    const left = Math.round(Math.min(maxChars * charW + 14 + mkW + 6, W * 0.4));
+    const labelMax = Math.max(4, Math.floor((left - mkW - 18) / charW));
     const PX_PER_DAY = 8; // below this the chart scrolls sideways instead of squeezing
 
     const today = todayStr();
@@ -319,7 +324,7 @@
       const g = s('g', {});
       const gl = s('g', {});
       const name = r.company || '(no name)';
-      const lab = s('text', { x: left - 8, y, dy: '0.35em', 'text-anchor': 'end' });
+      const lab = s('text', { x: left - mkW - 12, y, dy: '0.35em', 'text-anchor': 'end' });
       lab.textContent = name.length > labelMax ? name.slice(0, labelMax - 1) + '…' : name;
       gl.append(lab);
       const closed = CLOSED.has(r.status) && r.outcome_date;
@@ -336,6 +341,7 @@
           r.interview ? h('div', { class: 'm', text: 'Interview ' + fmtLong(r.interview) }) : null,
           h('div', { class: 'm', text: closed ? r.status + ' ' + fmtLong(r.outcome_date) + ' (' + daysTo(r) + ' days)' : r.status + ', still open' }),
           ev.currentTarget.classList.contains('lab-hit') ? h('div', { class: 'm hint', text: 'Click: offer today · Ctrl-click: rejected today · Alt-click: interview received' }) : null,
+          ev.currentTarget.classList.contains('mk') ? h('div', { class: 'm hint', text: 'Click to show only ' + blockOf(r) + ' (click again to show all)' }) : null,
         ].filter(Boolean)); // replaceChildren(null) would insert the text "null"
         tip.hidden = false;
         const rect = box.getBoundingClientRect();
@@ -353,6 +359,17 @@
         if (isLabel) hit.addEventListener('click', (ev) => markToday(r, ev));
         grp.append(hit);
       });
+      // Block marker: click it to filter the chart and table to that block.
+      const mk = s('g', { class: 'mk s-' + strategy(r.purpose, r.fit) });
+      mk.append(s('rect', { x: left - mkW - 4, y: y - 6, width: mkW - 2, height: 12, rx: 6 }));
+      const mkText = s('text', { x: left - mkW / 2 - 5, y, dy: '0.35em', 'text-anchor': 'middle' });
+      mkText.textContent = blockOf(r);
+      mk.append(mkText);
+      mk.addEventListener('pointerenter', show);
+      mk.addEventListener('pointermove', show);
+      mk.addEventListener('pointerleave', () => { tip.hidden = true; });
+      mk.addEventListener('click', (ev) => { ev.stopPropagation(); toggleBlock(r.purpose, r.fit); });
+      gl.append(mk);
       svg.append(g);
       labels.append(gl);
     });
@@ -398,10 +415,11 @@
   function renderFilterLine() {
     const f = $('#filter-line');
     f.replaceChildren();
-    if (!selBlock) { f.append('Showing every application. Click a block in the grid to filter.'); return; }
-    const [p, fi] = [selBlock.slice(0, selBlock.indexOf('-')), selBlock.slice(selBlock.indexOf('-') + 1)];
-    f.append('Showing block ' + selBlock + ' (' + purposeName(p) + ', ' + fitName(fi) + ').',
-      h('button', { type: 'button', class: 'btn', text: 'Show all', onclick: () => { selBlock = null; renderAll(); } }));
+    if (!isFiltered()) { f.append('Showing every application. Click a block in the grid or a marker in the chart, or use the filters above the chart.'); return; }
+    const what = fltP && fltF ? 'block ' + fltP + '-' + fltF + ' (' + purposeName(fltP) + ', ' + fitName(fltF) + ')'
+      : fltP ? 'purpose ' + fltP + ' (' + purposeName(fltP) + ')' : 'fit ' + fltF + ' (' + fitName(fltF) + ')';
+    f.append('Showing ' + what + '.',
+      h('button', { type: 'button', class: 'btn', text: 'Show all', onclick: () => { clearFilter(); renderAll(); } }));
   }
 
   function renderTable() {
@@ -483,7 +501,16 @@
     return sel;
   }
 
+  function syncFilterControls() {
+    $('#flt-p').value = fltP;
+    $('#flt-f').value = fltF;
+    $('#flt-clear').hidden = !isFiltered();
+    const n = visible().length;
+    $('#flt-note').textContent = isFiltered() ? 'Showing ' + n + ' of ' + apps.length + ' applications' : '';
+  }
+
   function renderAll() {
+    syncFilterControls();
     renderTop();
     renderMatrix();
     renderTimeline();
@@ -493,8 +520,7 @@
 
   // ---------- Actions ----------
   function addApp() {
-    let purpose = 'P3', fit = 'F1';
-    if (selBlock) { purpose = selBlock.slice(0, selBlock.indexOf('-')); fit = selBlock.slice(selBlock.indexOf('-') + 1); }
+    const purpose = fltP || 'P3', fit = fltF || 'F1';
     const a = normalize({ company: '', purpose, fit, applied: todayStr(), status: 'Waiting' });
     apps.unshift(a);
     save();
@@ -577,7 +603,7 @@
     if (!sample.length) { toast('Sample data is missing.'); return; }
     if (apps.length && !window.confirm('Replace your ' + apps.length + ' applications with the sample? Export a CSV first if you want to keep them.')) return;
     apps = sample.map(normalize).filter(Boolean);
-    selBlock = null;
+    clearFilter();
     save();
     renderAll();
     toast('Loaded ' + apps.length + ' sample applications.');
@@ -587,7 +613,7 @@
     if (!apps.length) { toast('There is nothing to clear.'); return; }
     if (!window.confirm('Delete all ' + apps.length + ' applications from this browser? This cannot be undone. Export a CSV first if you want a backup.')) return;
     apps = [];
-    selBlock = null;
+    clearFilter();
     save();
     renderAll();
     toast('All applications deleted.');
@@ -705,7 +731,7 @@
     }
     pendingImport = null;
     $('#import-bar').hidden = true;
-    selBlock = null;
+    clearFilter();
     save();
     renderAll();
     toast('Imported ' + added + ' application' + (added === 1 ? '' : 's') + (skipped ? ', skipped ' + skipped + ' duplicate' + (skipped === 1 ? '' : 's') : '') + '.');
@@ -714,6 +740,13 @@
   // ---------- Wire up ----------
   function init() {
     load();
+    const optP = [['', 'All purposes']].concat(PURPOSES.map(([c, n]) => [c, c + ' ' + n]));
+    const optF = [['', 'All fits']].concat(FITS.map(([c, n]) => [c, c + ' ' + n]));
+    optP.forEach(([v, tx]) => $('#flt-p').append(h('option', { value: v, text: tx })));
+    optF.forEach(([v, tx]) => $('#flt-f').append(h('option', { value: v, text: tx })));
+    $('#flt-p').addEventListener('change', (e) => { fltP = e.target.value; renderAll(); });
+    $('#flt-f').addEventListener('change', (e) => { fltF = e.target.value; renderAll(); });
+    $('#flt-clear').addEventListener('click', () => { clearFilter(); renderAll(); });
     $('#btn-add').addEventListener('click', addApp);
     $('#btn-export').addEventListener('click', exportCSV);
     $('#btn-sample').addEventListener('click', loadSample);

@@ -125,6 +125,18 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .tl-in { display: flex; width: max-content; }
 .tl-labels { position: sticky; left: 0; z-index: 1; background: var(--panel); user-select: none; }
 .tl .lab-hit { cursor: pointer; }
+.tl .mk { cursor: pointer; }
+.tl .mk rect { fill: var(--light); stroke: var(--line); stroke-width: 0.5; }
+.tl .mk.s-allin rect { fill: var(--allin); }
+.tl .mk.s-best rect { fill: var(--best); }
+.tl .mk.s-explain rect { fill: var(--explain); }
+.tl .mk.s-safety rect { fill: var(--safety); }
+.tl .mk text { font-size: 10px; fill: var(--fg); }
+.tl .mk:hover rect { stroke: var(--fg); stroke-width: 1; }
+.tl-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 10px; font-size: 0.85rem; color: var(--muted); }
+.tl-filter label { display: inline-flex; align-items: center; gap: 6px; }
+.tl-filter select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.flt-note { color: var(--muted); }
 .tl .tip .hint { margin-top: 4px; font-style: italic; }
 .toast-undo { margin-left: 14px; font: inherit; font-weight: 600; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
 .pop { position: fixed; z-index: 30; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; }
