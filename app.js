@@ -427,7 +427,7 @@
           h('div', { class: 'm', text: t('tl.applied', { d: fmtLong(r.applied) }) }),
           r.interview ? h('div', { class: 'm', text: t('tl.interview', { d: fmtLong(r.interview) }) }) : null,
           h('div', { class: 'm', text: closed ? t('tl.closed', { status: t('st.' + r.status), d: fmtLong(r.outcome_date), days: daysTo(r) }) : t('tl.open', { status: t('st.' + r.status) }) }),
-          ev.currentTarget.classList.contains('lab-hit') ? h('div', { class: 'm hint', text: t('tl.hintName') }) : null,
+          ev.currentTarget.classList.contains('lab-hit') ? h('div', { class: 'm hint', text: t(hasFinalOutcome(r) ? 'tl.hintNameDone' : 'tl.hintName') }) : null,
           ev.currentTarget.classList.contains('mk') ? h('div', { class: 'm hint', text: t('tl.hintMarker', { b: blockOf(r) }) }) : null,
         ].filter(Boolean)); // replaceChildren(null) would insert the text "null"
         tip.hidden = false;
@@ -780,11 +780,17 @@
     toast(message, () => { Object.assign(a, before); save(); renderAll(); toast(t('act.undone')); });
   }
 
+  const hasFinalOutcome = (a) => a.status === 'Offer' || a.status === 'Rejected';
+
   function markToday(a, ev) {
     if (ev.shiftKey) return;
     const name = a.company || t('act.application');
     const today = todayStr();
-    if (ev.altKey) { ev.preventDefault(); openInterviewPop(a, ev); return; }
+    if (ev.altKey) {
+      ev.preventDefault();
+      if (!hasFinalOutcome(a)) openInterviewPop(a, ev); // no interview to add once it is an offer or rejected
+      return;
+    }
     const status = ev.ctrlKey || ev.metaKey ? 'Rejected' : 'Offer';
     applyChange(a, { status, outcome_date: today }, t('act.today', { name, status: t('st.' + status), d: fmtLong(today) }));
   }
