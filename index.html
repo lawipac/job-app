@@ -38,15 +38,6 @@
     </span>
   </div>
 
-  <section class="tiles" id="kpis" aria-label="Headline numbers">
-    <div class="card tile"><span class="lab">Applications</span><span class="val" data-k="apps">—</span></div>
-    <div class="card tile"><span class="lab">Interview rate</span><span class="val" data-k="rate">—</span></div>
-    <div class="card tile"><span class="lab">Offers</span><span class="val" data-k="offers">—</span></div>
-    <div class="card tile"><span class="lab">Rejected</span><span class="val" data-k="rejected">—</span></div>
-    <div class="card tile"><span class="lab">Still open</span><span class="val" data-k="open">—</span></div>
-    <div class="card tile"><span class="lab">Median days to outcome</span><span class="val" data-k="median">—</span></div>
-  </section>
-
   <section class="card" id="matrix-card">
     <h2>Where each application sits</h2>
     <p class="sub">Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.</p>
@@ -60,15 +51,22 @@
     </div>
   </section>
 
+  <section aria-label="Summary numbers">
+    <p class="tiles-head" id="filtered-head"></p>
+    <div class="tiles" id="kpis">
+      <div class="card tile"><span class="lab">Applications</span><span class="val" data-k="apps">—</span></div>
+      <div class="card tile"><span class="lab">Interview rate</span><span class="val" data-k="rate">—</span></div>
+      <div class="card tile"><span class="lab">Offers</span><span class="val" data-k="offers">—</span></div>
+      <div class="card tile"><span class="lab">Rejected</span><span class="val" data-k="rejected">—</span></div>
+      <div class="card tile"><span class="lab">Still open</span><span class="val" data-k="open">—</span></div>
+      <div class="card tile"><span class="lab">Median days to outcome</span><span class="val" data-k="median">—</span></div>
+    </div>
+  </section>
+
   <section class="card" id="timeline-card">
     <h2>From application to outcome</h2>
-    <p class="sub">Each line runs from the application date to the outcome, or to today if still open. Point at a line for its dates. Click a company name to mark it as an offer today, Ctrl-click for rejected today, or Alt-click for an interview received (you pick the date). Undo appears at the bottom. The marker beside each name is its block (purpose and fit): click it, or use the filters below, to show only those applications here and in the table.</p>
-    <div class="tl-filter" role="group" aria-label="Filter the chart and table">
-      <label>Purpose <select id="flt-p"></select></label>
-      <label>Fit <select id="flt-f"></select></label>
-      <button type="button" class="btn ghost" id="flt-clear" hidden>Show all</button>
-      <span class="flt-note" id="flt-note"></span>
-    </div>
+    <p class="sub">Each line runs from the application date to the outcome, or to today if still open. Point at a line for its dates. Click a company name to mark it as an offer today, Ctrl-click for rejected today, or Alt-click for an interview received (you pick the date). Undo appears at the bottom. The marker beside each name is its block (purpose and fit): click it, or use the filters below, to show only those applications. The filters apply to the summary, the chart and the table.</p>
+    <div class="tl-filter" data-filterbar></div>
     <div class="legend legend-top">
       <span><i class="sw dot iv"></i>Interview</span>
       <span><i class="sw st-Offer"></i>Offer</span>
@@ -82,7 +80,7 @@
 
   <section class="card" id="table-card">
     <h2>All applications</h2>
-    <p class="filter" id="filter-line"></p>
+    <div class="tl-filter" data-filterbar></div>
     <p class="sub">Edit any cell and the numbers, grid and timeline above update straight away. Setting the outcome to Offer, Rejected or Withdrawn fills today's date if the outcome date is empty.</p>
     <div class="tw">
       <table id="apps-table">

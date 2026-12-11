@@ -32,7 +32,8 @@
 
   // ---------- State ----------
   let apps = [];
-  let fltP = '', fltF = ''; // purpose / fit filter ('' = any); both set = one block
+  // Filter shared by the summary, chart and table: purpose, fit, outcome ('' = any) and a text search.
+  let fltP = '', fltF = '', fltS = '', fltQ = '';
   let sortKey = 'applied';
   let sortDir = -1;
   let pendingImport = null;
@@ -182,22 +183,29 @@
     const median = days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : Math.round((days[days.length / 2 - 1] + days[days.length / 2]) / 2)) : null;
     return { n, iv, rate: n ? Math.round((iv / n) * 100) : 0, offers, rejected, open, median };
   }
-  const isFiltered = () => !!(fltP || fltF);
-  const clearFilter = () => { fltP = ''; fltF = ''; };
-  const visible = () => (isFiltered() ? apps.filter((a) => (!fltP || a.purpose === fltP) && (!fltF || a.fit === fltF)) : apps);
+  const isFiltered = () => !!(fltP || fltF || fltS || fltQ);
+  const clearFilter = () => { fltP = ''; fltF = ''; fltS = ''; fltQ = ''; };
+  const matches = (a) => (!fltP || a.purpose === fltP) && (!fltF || a.fit === fltF) && (!fltS || a.status === fltS)
+    && (!fltQ || (a.company + ' ' + a.role + ' ' + a.notes).toLowerCase().includes(fltQ));
+  const visible = () => (isFiltered() ? apps.filter(matches) : apps);
   // Pick one block (purpose and fit together); picking the block that is already chosen clears the filter.
-  function toggleBlock(p, f) { if (fltP === p && fltF === f) clearFilter(); else { fltP = p; fltF = f; } renderAll(); }
+  function toggleBlock(p, f) { if (fltP === p && fltF === f) { fltP = ''; fltF = ''; } else { fltP = p; fltF = f; } renderAll(); }
 
   // ---------- Render: headline ----------
   function renderTop() {
     const st = stats(apps);
-    const set = (k, v) => { const e = document.querySelector('[data-k="' + k + '"]'); if (e) e.textContent = v; };
-    set('apps', st.n);
-    set('rate', st.n ? st.rate + '%' : '—');
-    set('offers', st.offers);
-    set('rejected', st.rejected);
-    set('open', st.open);
-    set('median', st.median === null ? '—' : st.median);
+    const fillTiles = (root, s2) => {
+      const set = (k, v) => { const e = root.querySelector('[data-k="' + k + '"]'); if (e) e.textContent = v; };
+      set('apps', s2.n);
+      set('rate', s2.n ? s2.rate + '%' : '—');
+      set('offers', s2.offers);
+      set('rejected', s2.rejected);
+      set('open', s2.open);
+      set('median', s2.median === null ? '—' : s2.median);
+    };
+    // The summary tiles follow the purpose / fit filter; with no filter they cover every application.
+    fillTiles($('#kpis'), stats(visible()));
+    $('#filtered-head').textContent = isFiltered() ? 'Summary for ' + filterWhat() : 'Summary for every application';
 
     const tk = $('#takeaway');
     tk.replaceChildren();
@@ -412,14 +420,32 @@
     return (a[k] || '').toString().toLowerCase();
   }
 
-  function renderFilterLine() {
-    const f = $('#filter-line');
-    f.replaceChildren();
-    if (!isFiltered()) { f.append('Showing every application. Click a block in the grid or a marker in the chart, or use the filters above the chart.'); return; }
-    const what = fltP && fltF ? 'block ' + fltP + '-' + fltF + ' (' + purposeName(fltP) + ', ' + fitName(fltF) + ')'
-      : fltP ? 'purpose ' + fltP + ' (' + purposeName(fltP) + ')' : 'fit ' + fltF + ' (' + fitName(fltF) + ')';
-    f.append('Showing ' + what + '.',
-      h('button', { type: 'button', class: 'btn', text: 'Show all', onclick: () => { clearFilter(); renderAll(); } }));
+  function filterWhat() {
+    const parts = [];
+    if (fltP && fltF) parts.push('block ' + fltP + '-' + fltF + ' (' + purposeName(fltP) + ', ' + fitName(fltF) + ')');
+    else if (fltP) parts.push('purpose ' + fltP + ' (' + purposeName(fltP) + ')');
+    else if (fltF) parts.push('fit ' + fltF + ' (' + fitName(fltF) + ')');
+    if (fltS) parts.push('outcome ' + fltS);
+    if (fltQ) parts.push('matching “' + fltQ + '”');
+    return parts.join(', ');
+  }
+
+  // The filter bar appears twice (above the chart and above the table); both copies share one state.
+  function buildFilterBar() {
+    const opts = (sel, list) => list.forEach(([v, tx]) => sel.append(h('option', { value: v, text: tx })));
+    const q = h('input', { type: 'search', class: 'f-q', placeholder: 'Company, role or notes', 'aria-label': 'Search company, role or notes' });
+    const p = h('select', { class: 'f-p' }); opts(p, [['', 'All purposes']].concat(PURPOSES.map(([c, n]) => [c, c + ' ' + n])));
+    const f = h('select', { class: 'f-f' }); opts(f, [['', 'All fits']].concat(FITS.map(([c, n]) => [c, c + ' ' + n])));
+    const s = h('select', { class: 'f-s' }); opts(s, [['', 'All outcomes']].concat(STATUSES.map((x) => [x, x])));
+    q.addEventListener('input', () => { fltQ = q.value.trim().toLowerCase(); renderAll(); });
+    p.addEventListener('change', () => { fltP = p.value; renderAll(); });
+    f.addEventListener('change', () => { fltF = f.value; renderAll(); });
+    s.addEventListener('change', () => { fltS = s.value; renderAll(); });
+    return [
+      h('label', null, 'Search ', q), h('label', null, 'Purpose ', p), h('label', null, 'Fit ', f), h('label', null, 'Outcome ', s),
+      h('button', { type: 'button', class: 'btn ghost f-clear', text: 'Show all', hidden: true, onclick: () => { clearFilter(); renderAll(); } }),
+      h('span', { class: 'f-note' }),
+    ];
   }
 
   function renderTable() {
@@ -433,7 +459,7 @@
       return va < vb ? -sortDir : sortDir;
     });
     if (!rows.length) {
-      tb.append(h('tr', null, h('td', { class: 'empty-row', colspan: COLS.length, text: apps.length ? 'No applications in this block.' : 'No applications yet. Use “Add application”, “Import CSV” or “Load sample” above.' })));
+      tb.append(h('tr', null, h('td', { class: 'empty-row', colspan: COLS.length, text: apps.length ? 'No applications match this filter.' : 'No applications yet. Use “Add application”, “Import CSV” or “Load sample” above.' })));
       return;
     }
     rows.forEach((a) => tb.append(rowFor(a)));
@@ -502,11 +528,12 @@
   }
 
   function syncFilterControls() {
-    $('#flt-p').value = fltP;
-    $('#flt-f').value = fltF;
-    $('#flt-clear').hidden = !isFiltered();
-    const n = visible().length;
-    $('#flt-note').textContent = isFiltered() ? 'Showing ' + n + ' of ' + apps.length + ' applications' : '';
+    const setVal = (cls, v) => document.querySelectorAll(cls).forEach((e) => { if (e.value !== v) e.value = v; });
+    setVal('.f-p', fltP); setVal('.f-f', fltF); setVal('.f-s', fltS);
+    document.querySelectorAll('.f-q').forEach((e) => { if (e.value.trim().toLowerCase() !== fltQ) e.value = fltQ; });
+    document.querySelectorAll('.f-clear').forEach((e) => { e.hidden = !isFiltered(); });
+    const note = isFiltered() ? 'Showing ' + visible().length + ' of ' + apps.length + ' applications' : '';
+    document.querySelectorAll('.f-note').forEach((e) => { e.textContent = note; });
   }
 
   function renderAll() {
@@ -514,12 +541,13 @@
     renderTop();
     renderMatrix();
     renderTimeline();
-    renderFilterLine();
     renderTable();
   }
 
   // ---------- Actions ----------
   function addApp() {
+    // A new blank row would not match a search or outcome filter and would vanish, so drop those two.
+    fltQ = ''; fltS = '';
     const purpose = fltP || 'P3', fit = fltF || 'F1';
     const a = normalize({ company: '', purpose, fit, applied: todayStr(), status: 'Waiting' });
     apps.unshift(a);
@@ -740,13 +768,11 @@
   // ---------- Wire up ----------
   function init() {
     load();
-    const optP = [['', 'All purposes']].concat(PURPOSES.map(([c, n]) => [c, c + ' ' + n]));
-    const optF = [['', 'All fits']].concat(FITS.map(([c, n]) => [c, c + ' ' + n]));
-    optP.forEach(([v, tx]) => $('#flt-p').append(h('option', { value: v, text: tx })));
-    optF.forEach(([v, tx]) => $('#flt-f').append(h('option', { value: v, text: tx })));
-    $('#flt-p').addEventListener('change', (e) => { fltP = e.target.value; renderAll(); });
-    $('#flt-f').addEventListener('change', (e) => { fltF = e.target.value; renderAll(); });
-    $('#flt-clear').addEventListener('click', () => { clearFilter(); renderAll(); });
+    document.querySelectorAll('[data-filterbar]').forEach((bar) => {
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Filter the summary, chart and table');
+      bar.append(...buildFilterBar());
+    });
     $('#btn-add').addEventListener('click', addApp);
     $('#btn-export').addEventListener('click', exportCSV);
     $('#btn-sample').addEventListener('click', loadSample);
