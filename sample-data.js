@@ -248,8 +248,8 @@ window.JOBHUNT_SAMPLE = [
 "fit": "F4",
 "applied": "2026-09-29",
 "interview": "",
-"status": "Waiting",
-"outcome_date": "",
+"status": "Rejected",
+"outcome_date": "2026-10-21",
 "role": "",
 "notes": ""
 },
@@ -490,8 +490,8 @@ window.JOBHUNT_SAMPLE = [
 "fit": "F4",
 "applied": "2026-11-06",
 "interview": "2026-12-04",
-"status": "Interviewing",
-"outcome_date": "",
+"status": "Rejected",
+"outcome_date": "2026-12-09",
 "role": "",
 "notes": ""
 },
@@ -622,8 +622,8 @@ window.JOBHUNT_SAMPLE = [
 "fit": "F4",
 "applied": "2026-12-03",
 "interview": "",
-"status": "Waiting",
-"outcome_date": "",
+"status": "Rejected",
+"outcome_date": "2026-12-08",
 "role": "",
 "notes": ""
 },
@@ -644,8 +644,8 @@ window.JOBHUNT_SAMPLE = [
 "fit": "F4",
 "applied": "2026-12-05",
 "interview": "",
-"status": "Waiting",
-"outcome_date": "",
+"status": "Rejected",
+"outcome_date": "2026-12-09",
 "role": "",
 "notes": ""
 },

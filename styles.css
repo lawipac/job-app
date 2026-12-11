@@ -138,6 +138,11 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .cell.tot .s { display: block; font-size: 0.68rem; }
 .cell.tot .tots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 7px; }
 .cell.tot .tots span { white-space: nowrap; }
+.cell.tot.alive { background: rgba(29, 158, 117, 0.16); border-color: rgba(29, 158, 117, 0.55); }
+.cell.tot.dead { background: rgba(216, 90, 48, 0.16); border-color: rgba(216, 90, 48, 0.6); }
+.cell.tot .tots .open { font-weight: 700; }
+.cell.tot.alive .tots .open { color: var(--ok); }
+.cell.tot.dead .tots .open { color: var(--bad); }
 .cell.sel { border-color: var(--fg); }
 .cell:hover { border-color: var(--line-strong); }
 .cell.sel:hover { border-color: var(--fg); }
