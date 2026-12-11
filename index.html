@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="A private job application tracker. Your data stays in your own browser.">
+  <title>Job hunt dashboard</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap">
+
+  <header class="head">
+    <h1>Job hunt dashboard</h1>
+    <p class="takeaway" id="takeaway">Loading…</p>
+    <p class="privacy"><span class="lock" aria-hidden="true">●</span> Private: your data is saved only in this browser. Nothing is sent to any server. Export a CSV now and then as a backup.</p>
+  </header>
+
+  <div class="toolbar" role="toolbar" aria-label="Data actions">
+    <button type="button" class="btn primary" id="btn-add">+ Add application</button>
+    <label class="btn" for="file-import">Import CSV</label>
+    <input type="file" id="file-import" accept=".csv,text/csv" hidden>
+    <button type="button" class="btn" id="btn-export">Export CSV</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost" id="btn-sample">Load sample</button>
+    <button type="button" class="btn ghost danger" id="btn-clear">Clear all</button>
+  </div>
+
+  <div class="card import-bar" id="import-bar" hidden>
+    <span id="import-msg"></span>
+    <span class="import-actions">
+      <button type="button" class="btn primary" id="btn-import-replace">Replace my data</button>
+      <button type="button" class="btn" id="btn-import-add">Add to my data</button>
+      <button type="button" class="btn ghost" id="btn-import-cancel">Cancel</button>
+    </span>
+  </div>
+
+  <section class="tiles" id="kpis" aria-label="Headline numbers">
+    <div class="card tile"><span class="lab">Applications</span><span class="val" data-k="apps">—</span></div>
+    <div class="card tile"><span class="lab">Interview rate</span><span class="val" data-k="rate">—</span></div>
+    <div class="card tile"><span class="lab">Offers</span><span class="val" data-k="offers">—</span></div>
+    <div class="card tile"><span class="lab">Rejected</span><span class="val" data-k="rejected">—</span></div>
+    <div class="card tile"><span class="lab">Still open</span><span class="val" data-k="open">—</span></div>
+    <div class="card tile"><span class="lab">Median days to outcome</span><span class="val" data-k="median">—</span></div>
+  </section>
+
+  <section class="card" id="matrix-card">
+    <h2>Where each application sits</h2>
+    <p class="sub">Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.</p>
+    <div class="mx" id="matrix"></div>
+    <div class="legend">
+      <span><i class="sw s-allin"></i>All in</span>
+      <span><i class="sw s-best"></i>Best odds</span>
+      <span><i class="sw s-explain"></i>Explain motivation</span>
+      <span><i class="sw s-safety"></i>Safety net</span>
+      <span><i class="sw s-light"></i>Light touch</span>
+    </div>
+  </section>
+
+  <section class="card" id="timeline-card">
+    <h2>From application to outcome</h2>
+    <p class="sub">Each line runs from the application date to the outcome, or to today if still open. Point at or tap a line for its dates.</p>
+    <div class="legend legend-top">
+      <span><i class="sw dot iv"></i>Interview</span>
+      <span><i class="sw st-Offer"></i>Offer</span>
+      <span><i class="sw st-Rejected"></i>Rejected</span>
+      <span><i class="sw st-Interviewing"></i>Interviewing</span>
+      <span><i class="sw st-Waiting"></i>Waiting</span>
+      <span><i class="sw st-Withdrawn"></i>Withdrawn</span>
+    </div>
+    <div class="tl" id="timeline"></div>
+  </section>
+
+  <section class="card" id="table-card">
+    <h2>All applications</h2>
+    <p class="filter" id="filter-line"></p>
+    <p class="sub">Edit any cell and the numbers, grid and timeline above update straight away. Setting the outcome to Offer, Rejected or Withdrawn fills today's date if the outcome date is empty.</p>
+    <div class="tw">
+      <table id="apps-table">
+        <thead><tr id="thead-row"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>Data is kept in this browser's local storage under this site only. Clearing your browser data, or using a private window, removes it. Each browser and device keeps its own separate copy.</p>
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="sample-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

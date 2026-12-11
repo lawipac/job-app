@@ -1,0 +1,668 @@
+/*
+ * Job hunt dashboard — a private, single-page job application tracker.
+ * All data lives in this browser's localStorage. Nothing is sent anywhere.
+ */
+(() => {
+  'use strict';
+
+  // ---------- Constants ----------
+  const KEY = 'jobhunt.v1';
+  const PURPOSES = [
+    ['P1', 'Destination', 'Ideal job'],
+    ['P2', 'Gateway', 'Must-have step'],
+    ['P3', 'Stepping stone', 'Helpful path'],
+    ['P4', 'Exploratory', 'Just a try'],
+    ['P5', 'Fallback', 'Backup option'],
+  ];
+  const FITS = [
+    ['F0', 'Overqualified'],
+    ['F0.5', 'Comfortable'],
+    ['F1', 'Strong fit'],
+    ['F2', 'Competitive'],
+    ['F3', 'Stretch'],
+    ['F4', 'Long shot'],
+  ];
+  const P_CODES = PURPOSES.map((p) => p[0]);
+  const F_CODES = FITS.map((f) => f[0]);
+  const STATUSES = ['Waiting', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'];
+  const CLOSED = new Set(['Offer', 'Rejected', 'Withdrawn']);
+  const CSV_FIELDS = ['company', 'role', 'purpose', 'fit', 'block', 'applied', 'interview', 'status', 'outcome_date', 'days_to_outcome', 'notes'];
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const SVGNS = 'http://www.w3.org/2000/svg';
+
+  // ---------- State ----------
+  let apps = [];
+  let selBlock = null;
+  let sortKey = 'applied';
+  let sortDir = -1;
+  let pendingImport = null;
+
+  // ---------- Helpers ----------
+  const $ = (s, r = document) => r.querySelector(s);
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'class') e.className = v;
+        else if (k === 'text') e.textContent = v;
+        else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+        else e.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (const k of kids) if (k !== null && k !== undefined) e.append(k);
+    return e;
+  }
+  function s(tag, attrs) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) e.setAttribute(k, String(v));
+    return e;
+  }
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const todayStr = () => ymd(new Date());
+  const toDate = (str) => (str ? new Date(str + 'T00:00:00') : null);
+  const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
+  const fmtShort = (str) => { const d = toDate(str); return d ? d.getDate() + ' ' + MON[d.getMonth()] : '—'; };
+  const fmtLong = (str) => { const d = toDate(str); return d ? d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear() : ''; };
+  const blockOf = (a) => a.purpose + '-' + a.fit;
+  const purposeName = (p) => (PURPOSES.find((x) => x[0] === p) || [])[1] || p;
+  const fitName = (f) => (FITS.find((x) => x[0] === f) || [])[1] || f;
+  const daysTo = (a) => (a.applied && a.outcome_date ? daysBetween(a.applied, a.outcome_date) : null);
+  const interviewed = (a) => !!a.interview || a.status === 'Interviewing' || a.status === 'Offer';
+
+  function strategy(p, f) {
+    if (f === 'F0' && (p === 'P1' || p === 'P2' || p === 'P3')) return 'explain';
+    if (p === 'P1' || p === 'P2') return 'allin';
+    if (p === 'P3' && (f === 'F0.5' || f === 'F1' || f === 'F2')) return 'best';
+    if (p === 'P5' && (f === 'F0' || f === 'F0.5' || f === 'F1')) return 'safety';
+    return 'light';
+  }
+
+  function normDate(v) {
+    if (v === null || v === undefined) return '';
+    const t = String(v).trim();
+    if (!t) return '';
+    let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return valid(+m[1], +m[2], +m[3]);
+    m = t.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    if (m) return valid(+m[1], +m[2], +m[3]);
+    m = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); // DD/MM/YYYY (day first)
+    if (m) { let y = +m[3]; if (y < 100) y += 2000; return valid(y, +m[2], +m[1]); }
+    const d = new Date(t);
+    return isNaN(d) ? '' : ymd(d);
+    function valid(y, mo, d) {
+      const dt = new Date(y, mo - 1, d);
+      return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d ? ymd(dt) : '';
+    }
+  }
+
+  function normCode(v, list) {
+    const t = String(v || '').trim().toUpperCase();
+    if (!t) return '';
+    const hit = list.find((c) => t === c.toUpperCase() || t.startsWith(c.toUpperCase() + ' ') || t.startsWith(c.toUpperCase() + '-') || t.startsWith(c.toUpperCase() + ':'));
+    return hit || '';
+  }
+
+  function normStatus(v) {
+    const t = String(v || '').trim().toLowerCase();
+    if (!t) return '';
+    const map = { waiting: 'Waiting', applied: 'Waiting', pending: 'Waiting', 'no response': 'Waiting', ghosted: 'Waiting',
+      interviewing: 'Interviewing', interview: 'Interviewing', 'in progress': 'Interviewing',
+      offer: 'Offer', offered: 'Offer', accepted: 'Offer',
+      rejected: 'Rejected', reject: 'Rejected', declined: 'Rejected', unsuccessful: 'Rejected',
+      withdrawn: 'Withdrawn', withdrew: 'Withdrawn' };
+    return map[t] || STATUSES.find((x) => x.toLowerCase() === t) || '';
+  }
+
+  function normalize(r) {
+    if (!r || typeof r !== 'object') return null;
+    let purpose = normCode(r.purpose, P_CODES);
+    let fit = normCode(r.fit, F_CODES);
+    if ((!purpose || !fit) && r.block) {
+      const m = String(r.block).trim().toUpperCase().match(/^(P\d)\s*-\s*(F[\d.]+)/);
+      if (m) { purpose = purpose || normCode(m[1], P_CODES); fit = fit || normCode(m[2], F_CODES); }
+    }
+    const a = {
+      id: typeof r.id === 'string' && r.id ? r.id : uid(),
+      company: String(r.company || '').trim(),
+      role: String(r.role || '').trim(),
+      purpose: purpose || 'P3',
+      fit: fit || 'F1',
+      applied: normDate(r.applied),
+      interview: normDate(r.interview),
+      status: normStatus(r.status),
+      outcome_date: normDate(r.outcome_date),
+      notes: String(r.notes || '').trim(),
+    };
+    if (!a.status) a.status = a.outcome_date ? 'Rejected' : a.interview ? 'Interviewing' : 'Waiting';
+    return a;
+  }
+
+  // ---------- Storage ----------
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (Array.isArray(d.apps)) { apps = d.apps.map(normalize).filter(Boolean); return; }
+      }
+    } catch (e) { console.warn('Could not read saved data', e); }
+    apps = [];
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ version: 1, saved: new Date().toISOString(), apps }));
+    } catch (e) {
+      toast('Could not save: browser storage is full or blocked.');
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  // ---------- Derived numbers ----------
+  function stats(list) {
+    const n = list.length;
+    const iv = list.filter(interviewed).length;
+    const offers = list.filter((a) => a.status === 'Offer').length;
+    const rejected = list.filter((a) => a.status === 'Rejected').length;
+    const open = list.filter((a) => !CLOSED.has(a.status)).length;
+    const days = list.map(daysTo).filter((d) => d !== null && d >= 0).sort((x, y) => x - y);
+    const median = days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : Math.round((days[days.length / 2 - 1] + days[days.length / 2]) / 2)) : null;
+    return { n, iv, rate: n ? Math.round((iv / n) * 100) : 0, offers, rejected, open, median };
+  }
+  const visible = () => (selBlock ? apps.filter((a) => blockOf(a) === selBlock) : apps);
+
+  // ---------- Render: headline ----------
+  function renderTop() {
+    const st = stats(apps);
+    const set = (k, v) => { const e = document.querySelector('[data-k="' + k + '"]'); if (e) e.textContent = v; };
+    set('apps', st.n);
+    set('rate', st.n ? st.rate + '%' : '—');
+    set('offers', st.offers);
+    set('rejected', st.rejected);
+    set('open', st.open);
+    set('median', st.median === null ? '—' : st.median);
+
+    const tk = $('#takeaway');
+    tk.replaceChildren();
+    if (!st.n) {
+      tk.append('No applications yet. Add one, import a CSV, or load the sample to see how it works.');
+      return;
+    }
+    const b = (v) => h('b', { text: String(v) });
+    tk.append(b(st.n), st.n === 1 ? ' application so far: ' : ' applications so far: ',
+      b(st.iv), ' reached an interview (', b(st.rate + '%'), '), ',
+      b(st.offers), st.offers === 1 ? ' became an offer and ' : ' became offers and ',
+      b(st.open), ' ', st.open === 1 ? 'is' : 'are', ' still open.');
+    const counts = {};
+    apps.forEach((a) => { counts[blockOf(a)] = (counts[blockOf(a)] || 0) + 1; });
+    const top = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
+    if (top) tk.append(' Busiest block: ', b(top[0]), ' (' + top[1] + ').');
+  }
+
+  // ---------- Render: matrix ----------
+  function renderMatrix() {
+    const box = $('#matrix');
+    const agg = {};
+    apps.forEach((a) => {
+      const k = blockOf(a);
+      const r = agg[k] || (agg[k] = { n: 0, iv: 0, off: 0 });
+      r.n++; if (interviewed(a)) r.iv++; if (a.status === 'Offer') r.off++;
+    });
+    const g = h('div', { class: 'grid', role: 'grid', 'aria-label': 'Applications by purpose and fit' });
+    g.append(h('div', { class: 'hd', text: 'Purpose ↓  Fit →' }));
+    FITS.forEach(([f, name]) => g.append(h('div', { class: 'hd' }, h('b', { text: f }), name)));
+    PURPOSES.forEach(([p, name, desc]) => {
+      g.append(h('div', { class: 'rl', title: desc }, h('b', { text: name }), p));
+      FITS.forEach(([f]) => {
+        const k = p + '-' + f;
+        const r = agg[k] || { n: 0, iv: 0, off: 0 };
+        const on = selBlock === k;
+        const toggle = () => { selBlock = on ? null : k; renderAll(); };
+        const c = h('div', {
+          class: 'cell s-' + strategy(p, f) + (r.n ? '' : ' zero') + (on ? ' sel' : ''),
+          role: 'button', tabindex: '0', 'aria-pressed': on ? 'true' : 'false',
+          'aria-label': k + ': ' + r.n + ' applications, ' + r.iv + ' interviews, ' + r.off + ' offers',
+          onclick: toggle,
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
+        }, h('span', { class: 'n', text: String(r.n) }));
+        if (r.n) c.append(h('span', { class: 's', text: r.iv + ' int · ' + r.off + ' off' }));
+        g.append(c);
+      });
+    });
+    box.replaceChildren(g);
+  }
+
+  // ---------- Render: timeline ----------
+  function renderTimeline() {
+    const box = $('#timeline');
+    box.replaceChildren();
+    const rows = visible().filter((a) => a.applied).slice()
+      .sort((x, y) => (x.applied < y.applied ? -1 : x.applied > y.applied ? 1 : x.company.localeCompare(y.company)));
+    if (!rows.length) {
+      box.append(h('div', { class: 'empty', text: selBlock ? 'No applications with a date in this block.' : 'Applications with an application date will appear here.' }));
+      return;
+    }
+    const W = Math.max(300, box.clientWidth || 700);
+    const rowH = 15, top = 26, bottom = 8;
+    const H = top + rows.length * rowH + bottom;
+    const charW = 6.4;
+    const maxChars = Math.max(...rows.map((r) => (r.company || '(no name)').length));
+    const left = Math.round(Math.min(maxChars * charW + 14, W * 0.36));
+    const labelMax = Math.max(4, Math.floor((left - 12) / charW));
+
+    const today = todayStr();
+    const dates = [];
+    rows.forEach((r) => { dates.push(r.applied); if (r.interview) dates.push(r.interview); if (r.outcome_date) dates.push(r.outcome_date); });
+    dates.push(today);
+    dates.sort();
+    const t0 = toDate(dates[0]).getTime();
+    let t1 = toDate(dates[dates.length - 1]).getTime();
+    if (t1 <= t0) t1 = t0 + 864e5;
+    const x0 = left, x1 = W - 14;
+    const x = (str) => x0 + ((toDate(str).getTime() - t0) / (t1 - t0)) * (x1 - x0);
+
+    const svg = s('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Timeline of ' + rows.length + ' applications from application date to outcome' });
+
+    // ticks
+    const spanDays = (t1 - t0) / 864e5;
+    const want = Math.max(2, Math.floor((x1 - x0) / 90));
+    const ticks = [];
+    const steps = [1, 2, 7, 14];
+    const step = steps.find((st) => spanDays / st <= want);
+    if (step) {
+      for (let t = t0; t <= t1; t += step * 864e5) ticks.push(ymd(new Date(t)));
+    } else {
+      const monthsSpan = spanDays / 30.4;
+      const mStep = [1, 2, 3, 6, 12].find((m) => monthsSpan / m <= want) || 12;
+      const d0 = new Date(t0);
+      let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+      while (d.getTime() <= t1) { if (d.getMonth() % mStep === 0 || mStep === 1) ticks.push(ymd(d)); d = new Date(d.getFullYear(), d.getMonth() + 1, 1); }
+    }
+    const withYear = spanDays > 300;
+    ticks.forEach((tk) => {
+      const tx = x(tk);
+      svg.append(s('line', { class: 'gridline', x1: tx, x2: tx, y1: top - 6, y2: H - bottom }));
+      const d = toDate(tk);
+      const label = s('text', { x: tx, y: top - 12, 'text-anchor': 'middle', class: 'tick' });
+      label.textContent = (step ? d.getDate() + ' ' : '') + MON[d.getMonth()] + (withYear ? ' ' + String(d.getFullYear()).slice(2) : '');
+      svg.append(label);
+    });
+    // today marker
+    const tt = x(today);
+    svg.append(s('line', { x1: tt, x2: tt, y1: top - 6, y2: H - bottom, stroke: 'currentColor', 'stroke-opacity': '0.25', 'stroke-dasharray': '2 3' }));
+
+    const tip = h('div', { class: 'tip', hidden: true });
+    rows.forEach((r, i) => {
+      const y = top + i * rowH + rowH / 2;
+      const g = s('g', {});
+      const name = r.company || '(no name)';
+      const lab = s('text', { x: left - 8, y, dy: '0.35em', 'text-anchor': 'end' });
+      lab.textContent = name.length > labelMax ? name.slice(0, labelMax - 1) + '…' : name;
+      g.append(lab);
+      const closed = CLOSED.has(r.status) && r.outcome_date;
+      const endStr = closed ? r.outcome_date : today;
+      const xa = x(r.applied), xe = Math.max(xa, x(endStr));
+      g.append(s('line', { class: 'bar ' + (closed ? 'c-' + r.status : 'open'), x1: xa, x2: xe, y1: y, y2: y }));
+      g.append(s('circle', { class: 'start', cx: xa, cy: y, r: 3 }));
+      if (r.interview) g.append(s('circle', { class: 'ivdot', cx: x(r.interview), cy: y, r: 3.5 }));
+      if (closed || r.status === 'Interviewing') g.append(s('rect', { class: 'end c-' + r.status, x: xe - 4, y: y - 4, width: 8, height: 8, rx: 2 }));
+      const hit = s('rect', { class: 'hit', x: 0, y: y - rowH / 2, width: W, height: rowH });
+      const show = (ev) => {
+        tip.replaceChildren(
+          h('div', { text: name + (r.role ? ' — ' + r.role : '') + ' · ' + blockOf(r) }),
+          h('div', { class: 'm', text: 'Applied ' + fmtLong(r.applied) }),
+          r.interview ? h('div', { class: 'm', text: 'Interview ' + fmtLong(r.interview) }) : null,
+          h('div', { class: 'm', text: closed ? r.status + ' ' + fmtLong(r.outcome_date) + ' (' + daysTo(r) + ' days)' : r.status + ', still open' }),
+        );
+        tip.hidden = false;
+        const rect = box.getBoundingClientRect();
+        const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+        const tw = tip.offsetWidth, th = tip.offsetHeight;
+        tip.style.left = Math.max(0, Math.min(mx + 12, box.clientWidth - tw)) + 'px';
+        tip.style.top = Math.max(0, my - th - 10) + 'px';
+      };
+      hit.addEventListener('pointerenter', show);
+      hit.addEventListener('pointermove', show);
+      hit.addEventListener('pointerleave', () => { tip.hidden = true; });
+      g.append(hit);
+      svg.append(g);
+    });
+    box.append(svg, tip);
+  }
+
+  // ---------- Render: table ----------
+  const COLS = [
+    ['company', 'Company'], ['role', 'Role'], ['purpose', 'Purpose'], ['fit', 'Fit'], ['block', 'Block'],
+    ['applied', 'Applied'], ['interview', 'Interview'], ['status', 'Outcome'], ['outcome_date', 'Outcome date'],
+    ['days', 'Days'], ['notes', 'Notes'], ['_del', ''],
+  ];
+
+  function renderHead() {
+    const tr = $('#thead-row');
+    tr.replaceChildren();
+    COLS.forEach(([k, label]) => {
+      if (k === '_del') { tr.append(h('th', { class: 'static', 'aria-label': 'Delete' })); return; }
+      const btn = h('button', {
+        type: 'button', text: label,
+        'aria-sort': sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : null,
+        onclick: () => {
+          if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'applied' || k === 'outcome_date' || k === 'interview' ? -1 : 1; }
+          renderHead(); renderTable();
+        },
+      });
+      tr.append(h('th', null, btn));
+    });
+  }
+
+  function sortValue(a, k) {
+    if (k === 'block') return P_CODES.indexOf(a.purpose) * 10 + F_CODES.indexOf(a.fit);
+    if (k === 'purpose') return P_CODES.indexOf(a.purpose);
+    if (k === 'fit') return F_CODES.indexOf(a.fit);
+    if (k === 'days') { const d = daysTo(a); return d === null ? Infinity : d; }
+    if (k === 'status') return STATUSES.indexOf(a.status);
+    return (a[k] || '').toString().toLowerCase();
+  }
+
+  function renderFilterLine() {
+    const f = $('#filter-line');
+    f.replaceChildren();
+    if (!selBlock) { f.append('Showing every application. Click a block in the grid to filter.'); return; }
+    const [p, fi] = [selBlock.slice(0, selBlock.indexOf('-')), selBlock.slice(selBlock.indexOf('-') + 1)];
+    f.append('Showing block ' + selBlock + ' (' + purposeName(p) + ', ' + fitName(fi) + ').',
+      h('button', { type: 'button', class: 'btn', text: 'Show all', onclick: () => { selBlock = null; renderAll(); } }));
+  }
+
+  function renderTable() {
+    const tb = $('#tbody');
+    tb.replaceChildren();
+    const rows = visible().slice().sort((a, b) => {
+      const va = sortValue(a, sortKey), vb = sortValue(b, sortKey);
+      if (va === vb) return 0;
+      if (va === '' ) return 1;
+      if (vb === '') return -1;
+      return va < vb ? -sortDir : sortDir;
+    });
+    if (!rows.length) {
+      tb.append(h('tr', null, h('td', { class: 'empty-row', colspan: COLS.length, text: apps.length ? 'No applications in this block.' : 'No applications yet. Use “Add application”, “Import CSV” or “Load sample” above.' })));
+      return;
+    }
+    rows.forEach((a) => tb.append(rowFor(a)));
+  }
+
+  function rowFor(a) {
+    const tr = h('tr', { 'data-id': a.id });
+    const blockCell = h('td', { class: 'c-block' });
+    const daysCell = h('td', { class: 'c-days' });
+    const statusSw = h('i', { class: 'sw st-' + a.status, 'aria-hidden': 'true' });
+    const outInput = h('input', { type: 'date', value: a.outcome_date, 'aria-label': 'Outcome date' });
+    const statusSel = select(STATUSES.map((x) => [x, x]), a.status, 'Outcome');
+
+    const refreshDerived = () => {
+      blockCell.replaceChildren(h('span', { class: 'chip s-' + strategy(a.purpose, a.fit), text: blockOf(a) }));
+      const d = daysTo(a);
+      daysCell.textContent = d === null ? '' : String(d);
+      statusSw.className = 'sw st-' + a.status;
+    };
+
+    const commit = (field, value) => {
+      a[field] = value;
+      if (field === 'status' && CLOSED.has(value) && !a.outcome_date) { a.outcome_date = todayStr(); outInput.value = a.outcome_date; }
+      if (field === 'interview' && value && a.status === 'Waiting') { a.status = 'Interviewing'; statusSel.value = 'Interviewing'; }
+      save();
+      refreshDerived();
+      renderTop(); renderMatrix(); renderTimeline();
+    };
+
+    const text = (field, label) => h('input', { type: 'text', value: a[field], 'aria-label': label, placeholder: field === 'company' ? 'Company' : '',
+      onchange: (e) => commit(field, e.target.value.trim()) });
+    const date = (field, label) => h('input', { type: 'date', value: a[field], 'aria-label': label,
+      onchange: (e) => commit(field, normDate(e.target.value)) });
+
+    const pSel = select(PURPOSES.map(([c, n]) => [c, c + ' ' + n]), a.purpose, 'Purpose');
+    pSel.addEventListener('change', (e) => commit('purpose', e.target.value));
+    const fSel = select(FITS.map(([c, n]) => [c, c + ' ' + n]), a.fit, 'Fit');
+    fSel.addEventListener('change', (e) => commit('fit', e.target.value));
+    statusSel.addEventListener('change', (e) => commit('status', e.target.value));
+    outInput.addEventListener('change', (e) => commit('outcome_date', normDate(e.target.value)));
+
+    tr.append(
+      h('td', { class: 'c-company' }, text('company', 'Company')),
+      h('td', { class: 'c-role' }, text('role', 'Role')),
+      h('td', { class: 'c-purpose' }, pSel),
+      h('td', { class: 'c-fit' }, fSel),
+      blockCell,
+      h('td', null, date('applied', 'Applied date')),
+      h('td', null, date('interview', 'Interview date')),
+      h('td', { class: 'c-status' }, h('span', { class: 'status-wrap' }, statusSw, statusSel)),
+      h('td', null, outInput),
+      daysCell,
+      h('td', { class: 'c-notes' }, text('notes', 'Notes')),
+      h('td', null, h('button', { type: 'button', class: 'del', 'aria-label': 'Delete ' + (a.company || 'application'), title: 'Delete',
+        text: '×', onclick: () => removeApp(a) })),
+    );
+    refreshDerived();
+    return tr;
+  }
+
+  function select(options, value, label) {
+    const sel = h('select', { 'aria-label': label });
+    options.forEach(([v, t]) => sel.append(h('option', { value: v, text: t })));
+    sel.value = value;
+    return sel;
+  }
+
+  function renderAll() {
+    renderTop();
+    renderMatrix();
+    renderTimeline();
+    renderFilterLine();
+    renderTable();
+  }
+
+  // ---------- Actions ----------
+  function addApp() {
+    let purpose = 'P3', fit = 'F1';
+    if (selBlock) { purpose = selBlock.slice(0, selBlock.indexOf('-')); fit = selBlock.slice(selBlock.indexOf('-') + 1); }
+    const a = normalize({ company: '', purpose, fit, applied: todayStr(), status: 'Waiting' });
+    apps.unshift(a);
+    save();
+    sortKey = 'applied'; sortDir = -1;
+    renderHead();
+    renderAll();
+    const tr = document.querySelector('tr[data-id="' + CSS.escape(a.id) + '"]');
+    if (tr) { tr.classList.add('flash'); const inp = tr.querySelector('input'); if (inp) { inp.focus(); tr.scrollIntoView({ block: 'nearest' }); } }
+  }
+
+  function removeApp(a) {
+    if (a.company && !window.confirm('Delete the application to ' + a.company + '?')) return;
+    apps = apps.filter((x) => x.id !== a.id);
+    save();
+    renderAll();
+    toast('Application deleted.');
+  }
+
+  function loadSample() {
+    const sample = Array.isArray(window.JOBHUNT_SAMPLE) ? window.JOBHUNT_SAMPLE : [];
+    if (!sample.length) { toast('Sample data is missing.'); return; }
+    if (apps.length && !window.confirm('Replace your ' + apps.length + ' applications with the sample? Export a CSV first if you want to keep them.')) return;
+    apps = sample.map(normalize).filter(Boolean);
+    selBlock = null;
+    save();
+    renderAll();
+    toast('Loaded ' + apps.length + ' sample applications.');
+  }
+
+  function clearAll() {
+    if (!apps.length) { toast('There is nothing to clear.'); return; }
+    if (!window.confirm('Delete all ' + apps.length + ' applications from this browser? This cannot be undone. Export a CSV first if you want a backup.')) return;
+    apps = [];
+    selBlock = null;
+    save();
+    renderAll();
+    toast('All applications deleted.');
+  }
+
+  // ---------- CSV ----------
+  function csvCell(v) {
+    let t = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // stop spreadsheet apps treating text as a formula
+    return /[",\r\n]/.test(t) || /^\s|\s$/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+
+  function exportCSV() {
+    if (!apps.length) { toast('There is nothing to export yet.'); return; }
+    const lines = [CSV_FIELDS.join(',')];
+    apps.slice().sort((a, b) => (a.applied < b.applied ? -1 : 1)).forEach((a) => {
+      const row = { ...a, block: blockOf(a), days_to_outcome: daysTo(a) ?? '' };
+      lines.push(CSV_FIELDS.map((f) => csvCell(row[f])).join(','));
+    });
+    const blob = new Blob(['﻿' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = h('a', { href: url, download: 'job-applications-' + todayStr() + '.csv' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Exported ' + apps.length + ' applications.');
+  }
+
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    const firstLine = text.split(/\r?\n/, 1)[0] || '';
+    const count = (c) => firstLine.split(c).length - 1;
+    const delim = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
+    const rows = [];
+    let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"' && cell === '') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((c) => c.trim() !== ''));
+  }
+
+  const HEADER_ALIASES = {
+    company: 'company', employer: 'company', organisation: 'company', organization: 'company', firm: 'company',
+    role: 'role', position: 'role', title: 'role', job: 'role', job_title: 'role',
+    purpose: 'purpose', fit: 'fit', block: 'block', category: 'block',
+    applied: 'applied', application_date: 'applied', date_applied: 'applied', applied_date: 'applied', apply_date: 'applied',
+    interview: 'interview', interview_date: 'interview',
+    status: 'status', outcome: 'status', result: 'status',
+    outcome_date: 'outcome_date', result_date: 'outcome_date', reject_date: 'outcome_date', rejected_date: 'outcome_date',
+    rejection_date: 'outcome_date', offer_date: 'outcome_date', decision_date: 'outcome_date',
+    notes: 'notes', note: 'notes', comments: 'notes', comment: 'notes',
+  };
+
+  function rowsFromCSV(text) {
+    const grid = parseCSV(text);
+    if (grid.length < 2) return { rows: [], error: 'The file has no data rows.' };
+    const keys = grid[0].map((hd) => HEADER_ALIASES[hd.trim().toLowerCase().replace(/[\s\-]+/g, '_')] || null);
+    if (!keys.includes('company')) return { rows: [], error: 'The file needs a “company” column.' };
+    const out = [];
+    for (const line of grid.slice(1)) {
+      const r = {};
+      keys.forEach((k, i) => {
+        if (!k) return;
+        let v = (line[i] || '').trim();
+        if (/^'[=+\-@]/.test(v)) v = v.slice(1);
+        if (k === 'outcome_date' && r.outcome_date) return; // keep the first outcome-like date
+        r[k] = v;
+      });
+      if (!r.company && !r.applied) continue;
+      const a = normalize(r);
+      if (a) out.push(a);
+    }
+    return { rows: out, error: out.length ? '' : 'No usable rows were found.' };
+  }
+
+  async function onImportFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let text;
+    try { text = await file.text(); } catch (err) { toast('Could not read that file.'); return; }
+    const { rows, error } = rowsFromCSV(text);
+    if (error) { toast(error); return; }
+    pendingImport = rows;
+    $('#import-msg').textContent = 'Found ' + rows.length + ' application' + (rows.length === 1 ? '' : 's') + ' in “' + file.name + '”.' + (apps.length ? ' You have ' + apps.length + ' already.' : '');
+    $('#btn-import-add').hidden = !apps.length;
+    $('#import-bar').hidden = false;
+  }
+
+  function finishImport(mode) {
+    if (!pendingImport) return;
+    let added = pendingImport.length, skipped = 0;
+    if (mode === 'replace') {
+      apps = pendingImport;
+    } else {
+      const seen = new Set(apps.map((a) => a.company.toLowerCase() + '|' + a.applied));
+      const fresh = pendingImport.filter((a) => {
+        const k = a.company.toLowerCase() + '|' + a.applied;
+        if (seen.has(k)) { skipped++; return false; }
+        seen.add(k); return true;
+      });
+      added = fresh.length;
+      apps = apps.concat(fresh);
+    }
+    pendingImport = null;
+    $('#import-bar').hidden = true;
+    selBlock = null;
+    save();
+    renderAll();
+    toast('Imported ' + added + ' application' + (added === 1 ? '' : 's') + (skipped ? ', skipped ' + skipped + ' duplicate' + (skipped === 1 ? '' : 's') : '') + '.');
+  }
+
+  // ---------- Wire up ----------
+  function init() {
+    load();
+    $('#btn-add').addEventListener('click', addApp);
+    $('#btn-export').addEventListener('click', exportCSV);
+    $('#btn-sample').addEventListener('click', loadSample);
+    $('#btn-clear').addEventListener('click', clearAll);
+    $('#file-import').addEventListener('change', onImportFile);
+    $('#btn-import-replace').addEventListener('click', () => {
+      if (apps.length && !window.confirm('Replace your ' + apps.length + ' applications with the imported ones?')) return;
+      finishImport('replace');
+    });
+    $('#btn-import-add').addEventListener('click', () => finishImport('add'));
+    $('#btn-import-cancel').addEventListener('click', () => { pendingImport = null; $('#import-bar').hidden = true; });
+
+    // Keep several open tabs of this site in step.
+    window.addEventListener('storage', (e) => { if (e.key === KEY) { load(); renderAll(); } });
+
+    // Redraw the timeline when its width changes.
+    let lastW = 0, raf = 0;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0].contentRect.width);
+      if (w === lastW) return;
+      lastW = w;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(renderTimeline);
+    });
+    ro.observe($('#timeline'));
+
+    renderHead();
+    renderAll();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

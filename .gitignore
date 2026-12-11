@@ -1,0 +1,5 @@
+# Packaged copy of the source files
+job-hunt-dashboard.zip
+
+# Local tooling
+.claude/settings.local.json
