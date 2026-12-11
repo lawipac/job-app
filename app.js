@@ -456,7 +456,12 @@
         mk.addEventListener('pointerenter', show);
         mk.addEventListener('pointermove', show);
         mk.addEventListener('pointerleave', () => { tip.hidden = true; });
-        mk.addEventListener('click', (ev) => { ev.stopPropagation(); toggleBlock(r.purpose, r.fit); });
+        // The badge sits right next to the name, so a Ctrl/Cmd/Alt-click that lands on it still marks the
+        // application (same as clicking the name); only a plain click filters by block.
+        mk.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (ev.ctrlKey || ev.metaKey || ev.altKey) markToday(r, ev); else toggleBlock(r.purpose, r.fit);
+        });
       }
       gl.append(mk);
       svg.append(g);
