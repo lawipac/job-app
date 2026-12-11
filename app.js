@@ -160,12 +160,15 @@
   }
 
   let toastTimer = 0;
-  function toast(msg) {
+  function toast(msg, undo) {
     const t = $('#toast');
-    t.textContent = msg;
+    t.replaceChildren(msg);
+    if (undo) {
+      t.append(h('button', { type: 'button', class: 'toast-undo', text: 'Undo', onclick: () => { t.hidden = true; undo(); } }));
+    }
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+    toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 7000 : 3200);
   }
 
   // ---------- Derived numbers ----------
@@ -327,12 +330,13 @@
       if (r.interview) g.append(s('circle', { class: 'ivdot', cx: x(r.interview), cy: y, r: 3.5 }));
       if (closed || r.status === 'Interviewing') g.append(s('rect', { class: 'end c-' + r.status, x: xe - 4, y: y - 4, width: 8, height: 8, rx: 2 }));
       const show = (ev) => {
-        tip.replaceChildren(
+        tip.replaceChildren(...[
           h('div', { text: name + (r.role ? ' — ' + r.role : '') + ' · ' + blockOf(r) }),
           h('div', { class: 'm', text: 'Applied ' + fmtLong(r.applied) }),
           r.interview ? h('div', { class: 'm', text: 'Interview ' + fmtLong(r.interview) }) : null,
           h('div', { class: 'm', text: closed ? r.status + ' ' + fmtLong(r.outcome_date) + ' (' + daysTo(r) + ' days)' : r.status + ', still open' }),
-        );
+          ev.currentTarget.classList.contains('lab-hit') ? h('div', { class: 'm hint', text: 'Click: offer today · Ctrl-click: rejected today · Alt-click: interview received' }) : null,
+        ].filter(Boolean)); // replaceChildren(null) would insert the text "null"
         tip.hidden = false;
         const rect = box.getBoundingClientRect();
         const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
@@ -340,11 +344,13 @@
         tip.style.left = Math.max(0, Math.min(mx + 12, box.clientWidth - tw)) + 'px';
         tip.style.top = Math.max(0, my - th - 10) + 'px';
       };
-      [[g, CW], [gl, left]].forEach(([grp, w]) => {
-        const hit = s('rect', { class: 'hit', x: 0, y: y - rowH / 2, width: w, height: rowH });
+      [[g, CW, false], [gl, left, true]].forEach(([grp, w, isLabel]) => {
+        const hit = s('rect', { class: isLabel ? 'hit lab-hit' : 'hit', x: 0, y: y - rowH / 2, width: w, height: rowH });
         hit.addEventListener('pointerenter', show);
         hit.addEventListener('pointermove', show);
         hit.addEventListener('pointerleave', () => { tip.hidden = true; });
+        // Clicking a company name marks it today: plain = offer, Ctrl = rejected, Alt = interview received.
+        if (isLabel) hit.addEventListener('click', (ev) => markToday(r, ev));
         grp.append(hit);
       });
       svg.append(g);
@@ -497,6 +503,65 @@
     renderAll();
     const tr = document.querySelector('tr[data-id="' + CSS.escape(a.id) + '"]');
     if (tr) { tr.classList.add('flash'); const inp = tr.querySelector('input'); if (inp) { inp.focus(); tr.scrollIntoView({ block: 'nearest' }); } }
+  }
+
+  // Change an application from the timeline, with an Undo in the toast.
+  function applyChange(a, changes, message) {
+    const before = { status: a.status, outcome_date: a.outcome_date, interview: a.interview };
+    Object.assign(a, changes);
+    save();
+    renderAll();
+    toast(message, () => { Object.assign(a, before); save(); renderAll(); toast('Undone.'); });
+  }
+
+  function markToday(a, ev) {
+    if (ev.shiftKey) return;
+    const name = a.company || 'Application';
+    const today = todayStr();
+    if (ev.altKey) { ev.preventDefault(); openInterviewPop(a, ev); return; }
+    const status = ev.ctrlKey || ev.metaKey ? 'Rejected' : 'Offer';
+    applyChange(a, { status, outcome_date: today }, name + ': ' + status + ' today (' + fmtLong(today) + ').');
+  }
+
+  let popEl = null, popOutside = null;
+  function closePop() {
+    if (popOutside) document.removeEventListener('pointerdown', popOutside, true);
+    if (popEl) popEl.remove();
+    popEl = null; popOutside = null;
+  }
+
+  function openInterviewPop(a, ev) {
+    closePop();
+    const hoverTip = $('#timeline .tip');
+    if (hoverTip) hoverTip.hidden = true;
+    const name = a.company || 'Application';
+    const input = h('input', { type: 'date', value: a.interview || todayStr(), 'aria-label': 'Interview date' });
+    const submit = () => {
+      const d = normDate(input.value);
+      if (!d) { toast('Pick a valid interview date.'); return; }
+      if (a.applied && d < a.applied) { toast('The interview cannot be before the application date (' + fmtLong(a.applied) + ').'); return; }
+      closePop();
+      applyChange(a, { interview: d, status: a.status === 'Waiting' ? 'Interviewing' : a.status }, name + ': interview on ' + fmtLong(d) + '.');
+    };
+    popEl = h('div', { class: 'pop', role: 'dialog', 'aria-label': 'Interview date for ' + name },
+      h('label', null, 'Interview received for ', h('b', { text: name }), ' on:'),
+      input,
+      h('div', { class: 'pop-actions' },
+        h('button', { type: 'button', class: 'btn primary', text: 'Save', onclick: submit }),
+        h('button', { type: 'button', class: 'btn ghost', text: 'Cancel', onclick: closePop })));
+    popEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePop();
+      else if (e.key === 'Enter') { e.preventDefault(); submit(); }
+    });
+    document.body.append(popEl);
+    const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+    popEl.style.left = Math.max(8, Math.min(ev.clientX + 8, window.innerWidth - pw - 8)) + 'px';
+    popEl.style.top = Math.max(8, Math.min(ev.clientY + 12, window.innerHeight - ph - 8)) + 'px';
+    const pop = popEl;
+    popOutside = (e) => { if (!pop.contains(e.target)) closePop(); };
+    document.addEventListener('pointerdown', popOutside, true);
+    input.focus();
+    try { input.showPicker(); } catch (e) { /* the picker needs a user gesture; typing still works */ }
   }
 
   function removeApp(a) {

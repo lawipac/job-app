@@ -123,7 +123,13 @@ h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; }
 .tl svg { display: block; flex: none; }
 .tl-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
 .tl-in { display: flex; width: max-content; }
-.tl-labels { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.tl-labels { position: sticky; left: 0; z-index: 1; background: var(--panel); user-select: none; }
+.tl .lab-hit { cursor: pointer; }
+.tl .tip .hint { margin-top: 4px; font-style: italic; }
+.toast-undo { margin-left: 14px; font: inherit; font-weight: 600; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+.pop { position: fixed; z-index: 30; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; }
+.pop input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.pop-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .tl text { font-size: 11px; fill: var(--muted); font-family: var(--sans); }
 .tl .tick text { font-size: 11px; }
 .tl .gridline { stroke: var(--grid); }
