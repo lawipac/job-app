@@ -14,7 +14,7 @@
   const F_CODES = ['F0', 'F0.5', 'F1', 'F2', 'F3', 'F4'];
   const STATUSES = ['Waiting', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'];
   const CLOSED = new Set(['Offer', 'Rejected', 'Withdrawn']);
-  const CSV_FIELDS = ['company', 'role', 'purpose', 'fit', 'block', 'applied', 'interview', 'status', 'outcome_date', 'days_to_outcome', 'notes'];
+  const CSV_FIELDS = ['company', 'role', 'purpose', 'fit', 'block', 'applied', 'interview', 'status', 'outcome_date', 'days_to_outcome', 'notes', 'fitcheck'];
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -160,6 +160,48 @@
     }).filter((n) => n && n.text.trim()).map((n) => ({ date: n.date, text: n.text.trim() }));
   }
 
+  // The Fit check: a list of requirements from the job advert, each scored, plus a flag for "role is below my level".
+  // Stored on the application as { items: [{ text, kind: 'must'|'nice', score: null|0|0.5|1, evidence }], over: bool }.
+  function normFitcheck(v) {
+    if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } }
+    if (!v || typeof v !== 'object' || !Array.isArray(v.items)) return null;
+    const items = v.items.slice(0, 40).map((i) => {
+      if (!i || typeof i !== 'object') return null;
+      const text = String(i.text || '').trim().slice(0, 300);
+      if (!text) return null;
+      const sc = i.score === null || i.score === undefined || i.score === '' ? null : Number(i.score);
+      return { text, kind: i.kind === 'nice' ? 'nice' : 'must', score: sc === 0 || sc === 0.5 || sc === 1 ? sc : null, evidence: String(i.evidence || '').trim().slice(0, 400) };
+    }).filter(Boolean);
+    const over = v.over === true;
+    return items.length || over ? { items, over } : null;
+  }
+
+  // Quality order of the fit levels (F0 "overqualified" counts like F0.5 when comparing).
+  const FIT_RANK = { F0: 0, 'F0.5': 0, F1: 1, F2: 2, F3: 3, F4: 4 };
+  // Turn a Fit check into a suggested fit. Full marks need written evidence; a missing must-have caps the result.
+  function computeFit(fc) {
+    if (!fc || !fc.items.length) return null;
+    let got = 0, total = 0, mustN = 0, missing = 0, unscored = 0;
+    fc.items.forEach((i) => {
+      const w = i.kind === 'must' ? 3 : 1;
+      if (i.score === null) unscored++;
+      const credit = i.score === 1 && !i.evidence ? 0.5 : (i.score || 0);
+      got += w * credit; total += w;
+      if (i.kind === 'must') { mustN++; if (credit === 0) missing++; }
+    });
+    const cov = total ? got / total : 0;
+    let fit, why;
+    if (missing >= 2) { fit = 'F4'; why = 'miss2'; }
+    else if (cov < 0.5) { fit = 'F4'; why = 'low'; }
+    else if (missing === 1) { fit = 'F3'; why = 'miss1'; }
+    else if (cov >= 0.9) { fit = fc.over ? 'F0' : 'F0.5'; why = fc.over ? 'over' : 'c90'; }
+    else if (cov >= 0.8) { fit = 'F1'; why = 'c80'; }
+    else if (cov >= 0.65) { fit = 'F2'; why = 'c65'; }
+    else { fit = 'F3'; why = 'c50'; }
+    return { fit, why, cov, missing, mustN, unscored };
+  }
+  const fitGap = (a, res) => (!res ? 0 : Math.sign(FIT_RANK[res.fit] - FIT_RANK[a.fit])); // > 0: rated higher than the checklist supports
+
   function normalize(r) {
     if (!r || typeof r !== 'object') return null;
     let purpose = normCode(r.purpose, P_CODES);
@@ -179,6 +221,7 @@
       status: normStatus(r.status),
       outcome_date: normDate(r.outcome_date),
       notes: [],
+      fitcheck: normFitcheck(r.fitcheck),
     };
     a.notes = normNotes(r.notes, a.applied || todayStr());
     if (!a.status) a.status = a.outcome_date ? 'Rejected' : a.interview ? 'Interviewing' : 'Waiting';
@@ -574,6 +617,7 @@
       const d = daysTo(a);
       daysCell.textContent = d === null ? '' : String(d);
       statusSw.className = 'sw st-' + a.status;
+      fitBtnUpdate(fcBtn, a);
     };
 
     const commit = (field, value) => {
@@ -582,7 +626,7 @@
       if (field === 'interview' && value && a.status === 'Waiting') { a.status = 'Interviewing'; statusSel.value = 'Interviewing'; }
       save();
       refreshDerived();
-      renderTop(); renderMatrix(); renderTimeline();
+      renderTop(); renderMatrix(); renderTimeline(); renderCalib();
     };
 
     const text = (field, label) => h('input', { type: 'text', value: a[field], 'aria-label': label, placeholder: field === 'company' ? t('col.company') : '',
@@ -594,6 +638,8 @@
     pSel.addEventListener('change', (e) => commit('purpose', e.target.value));
     const fSel = select(fitList().map(([c, n]) => [c, c + ' ' + n]), a.fit, t('col.fit'));
     fSel.addEventListener('change', (e) => commit('fit', e.target.value));
+    const fcBtn = h('button', { type: 'button', class: 'fc-btn', onclick: () => openFitDialog(a) });
+    fitBtnUpdate(fcBtn, a);
     statusSel.addEventListener('change', (e) => commit('status', e.target.value));
     outInput.addEventListener('change', (e) => commit('outcome_date', normDate(e.target.value)));
 
@@ -611,7 +657,7 @@
       h('td', { class: 'c-company' }, text('company', t('col.company'))),
       h('td', { class: 'c-role' }, text('role', t('col.role'))),
       h('td', { class: 'c-purpose' }, pSel),
-      h('td', { class: 'c-fit' }, fSel),
+      h('td', { class: 'c-fit' }, h('span', { class: 'fit-wrap' }, fSel, fcBtn)),
       blockCell,
       h('td', { class: 'c-date' }, date('applied', t('row.appliedDate'))),
       h('td', { class: 'c-date' }, date('interview', t('row.interviewDate'))),
@@ -732,6 +778,233 @@
     if (btn) btn.focus();
   }
 
+  // ---------- Fit check ----------
+  function fitBtnUpdate(btn, a) {
+    const res = computeFit(a.fitcheck);
+    const name = a.company || t('row.application');
+    const gap = fitGap(a, res);
+    btn.className = 'fc-btn' + (res ? (gap > 0 ? ' warn' : ' ok') : '');
+    btn.textContent = res ? res.fit : t('fc.btn');
+    const label = res ? t(gap > 0 ? 'fc.btnWarn' : 'fc.btnOk', { name, f: res.fit }) : t('fc.btnNone', { name });
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+  // After the fit changes or the checklist is edited: save and refresh everything that shows it.
+  function fitChanged(a, fitMoved) {
+    save();
+    const tr = document.querySelector('tr[data-id="' + CSS.escape(a.id) + '"]');
+    if (tr) {
+      const sel = tr.querySelector('td.c-fit select');
+      if (sel) sel.value = a.fit;
+      const btn = tr.querySelector('.fc-btn');
+      if (btn) fitBtnUpdate(btn, a);
+      const chip = tr.querySelector('td.c-block .chip');
+      if (chip) { chip.className = 'chip s-' + strategy(a.purpose, a.fit); chip.textContent = blockOf(a); }
+    }
+    if (fitMoved) { renderTop(); renderMatrix(); renderTimeline(); }
+    renderCalib();
+  }
+
+  let fitDlg = null;
+  function openFitDialog(a) {
+    closeFitDialog();
+    const opener = document.activeElement;
+    const name = a.company || t('row.application');
+    if (!a.fitcheck) a.fitcheck = { items: [], over: false };
+    const fc = a.fitcheck;
+    const back = h('div', { class: 'dlg-back' });
+    const closeBtn = h('button', { type: 'button', class: 'btn ghost', text: t('note.close'), onclick: closeFitDialog });
+    const rowsBox = h('div', { class: 'fc-rows' });
+    const res = h('div', { class: 'fc-res', role: 'status', 'aria-live': 'polite' });
+
+    const persist = (fitMoved) => {
+      if (!fc.items.length && !fc.over) a.fitcheck = null; else a.fitcheck = fc;
+      fitChanged(a, fitMoved);
+    };
+    const drawResult = () => {
+      const r2 = computeFit(fc);
+      const kids = [h('div', { class: 'line', text: t('fc.rc.title') })];
+      if (!r2) {
+        kids.push(h('div', { class: 'line hint', text: t('fc.rc.noitems') }));
+      } else {
+        kids.push(
+          h('div', { class: 'line', text: t('fc.rc.cov', { pct: Math.round(r2.cov * 100) }) }),
+          h('div', { class: 'line', text: t('fc.rc.must', { m: r2.missing, n: r2.mustN }) }));
+        if (r2.unscored) kids.push(h('div', { class: 'line hint', text: t('fc.rc.unscored', { n: r2.unscored }) }));
+        kids.push(
+          h('div', { class: 'line' }, t('fc.rc.suggest') + ': ', h('span', { class: 'big', text: r2.fit + ' ' + fitName(r2.fit) })),
+          h('div', { class: 'line hint', text: t('fc.why.' + r2.why) }),
+          h('div', { class: 'line' }, t('fc.rc.yours') + ': ', h('b', { text: a.fit + ' ' + fitName(a.fit) })));
+        const gap = fitGap(a, r2);
+        kids.push(h('div', { class: 'line ' + (gap > 0 ? 'gap-warn' : 'gap-ok'), text: t(gap > 0 ? 'fc.gap.worse' : gap < 0 ? 'fc.gap.better' : 'fc.gap.same') }));
+        if (r2.fit !== a.fit) kids.push(h('button', { type: 'button', class: 'btn', text: t('fc.use', { f: r2.fit }),
+          onclick: () => { a.fit = r2.fit; persist(true); drawResult(); toast(t('fc.used', { f: r2.fit })); } }));
+      }
+      res.replaceChildren(...kids);
+    };
+    const drawRows = () => {
+      if (!fc.items.length) { rowsBox.replaceChildren(h('p', { class: 'hint', text: t('fc.empty') })); return; }
+      rowsBox.replaceChildren(...fc.items.map((it, idx) => {
+        const text = h('input', { type: 'text', class: 'fc-text', value: it.text, placeholder: t('fc.textPh'), 'aria-label': t('fc.textPh') });
+        text.addEventListener('change', () => { const v = text.value.trim(); if (v) { it.text = v; persist(false); drawResult(); } else text.value = it.text; });
+        const kind = select([['must', t('fc.kind.must')], ['nice', t('fc.kind.nice')]], it.kind, t('fc.kind.must'));
+        const score = select([['', t('fc.score.none')], ['0', t('fc.score.0')], ['0.5', t('fc.score.0.5')], ['1', t('fc.score.1')]], it.score === null ? '' : String(it.score), t('fc.score.none'));
+        const ev = h('input', { type: 'text', class: 'fc-ev', value: it.evidence, placeholder: t('fc.evPh'), 'aria-label': t('fc.evPh') });
+        const row = h('div', { class: 'fc-row' });
+        const flagEv = () => { const miss = it.score === 1 && !it.evidence; row.classList.toggle('noev', miss); ev.title = miss ? t('fc.noEv') : ''; };
+        kind.addEventListener('change', () => { it.kind = kind.value; persist(false); drawResult(); });
+        score.addEventListener('change', () => { it.score = score.value === '' ? null : Number(score.value); flagEv(); persist(false); drawResult(); });
+        ev.addEventListener('input', () => { it.evidence = ev.value.trim(); flagEv(); persist(false); drawResult(); });
+        const del = h('button', { type: 'button', class: 'fc-del', text: '×', title: t('fc.del'), 'aria-label': t('fc.del'),
+          onclick: () => { fc.items.splice(idx, 1); persist(false); drawRows(); drawResult(); toast(t('fc.delUndo'), () => { fc.items.splice(idx, 0, it); persist(false); drawRows(); drawResult(); toast(t('act.undone')); }); } });
+        row.append(text, kind, score, ev, del);
+        flagEv();
+        return row;
+      }));
+    };
+
+    const add = h('textarea', { rows: '1', placeholder: t('fc.addPh'), 'aria-label': t('fc.addPh') });
+    const addNow = () => {
+      const lines = add.value.split(/\r?\n/).map((x) => x.replace(/^[\s\-*•\d.)]+/, '').trim()).filter(Boolean);
+      if (!lines.length) return;
+      lines.forEach((text) => { if (fc.items.length < 40) fc.items.push({ text: text.slice(0, 300), kind: 'must', score: null, evidence: '' }); });
+      add.value = '';
+      persist(false); drawRows(); drawResult();
+      add.focus();
+    };
+    add.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNow(); } });
+    const over = h('input', { type: 'checkbox', id: 'fc-over' });
+    over.checked = !!fc.over;
+    over.addEventListener('change', () => { fc.over = over.checked; persist(false); drawResult(); });
+
+    const panel = h('div', { class: 'notes-dlg help-dlg fc-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('fc.title', { name }) },
+      h('div', { class: 'dlg-head' }, h('h3', { text: t('fc.title', { name }) }), closeBtn),
+      h('p', { text: t('fc.intro') }),
+      h('p', { class: 'hint', text: t('fc.rule') }),
+      rowsBox,
+      h('div', { class: 'fc-add' }, add, h('button', { type: 'button', class: 'btn', text: t('fc.add'), onclick: addNow })),
+      h('label', { class: 'fc-over', for: 'fc-over' }, over, t('fc.over')),
+      res);
+    back.append(panel);
+    back.addEventListener('pointerdown', (e) => { if (e.target === back) closeFitDialog(); });
+    const onKey = (e) => { if (e.key === 'Escape') closeFitDialog(); };
+    document.addEventListener('keydown', onKey);
+    document.body.append(back);
+    fitDlg = { back, onKey, opener, a };
+    drawRows(); drawResult();
+    add.focus();
+  }
+  function closeFitDialog() {
+    if (!fitDlg) return;
+    const { back, onKey, opener, a } = fitDlg;
+    document.removeEventListener('keydown', onKey);
+    back.remove();
+    fitDlg = null;
+    if (a.fitcheck && !a.fitcheck.items.length && !a.fitcheck.over) { a.fitcheck = null; fitChanged(a, false); }
+    if (opener && opener.isConnected && opener.focus) opener.focus();
+  }
+
+  // ---------- Calibration: do better fits really get more interviews? ----------
+  const CAL_MIN = 5; // fewer answers than this is too small to judge
+  function renderCalib() {
+    const box = $('#calib');
+    if (!box) return;
+    const answered = (a) => interviewed(a) || a.status === 'Rejected';
+    const rows = F_CODES.map((f) => {
+      const all = apps.filter((a) => a.fit === f);
+      const ans = all.filter(answered);
+      const iv = ans.filter(interviewed).length;
+      return { f, n: ans.length, iv, offers: all.filter((a) => a.status === 'Offer').length, rate: ans.length ? iv / ans.length : null };
+    });
+    const pool = (codes) => { const rs = rows.filter((x) => codes.includes(x.f)); const n = rs.reduce((m, x) => m + x.n, 0); const iv = rs.reduce((m, x) => m + x.iv, 0); return { n, rate: n ? iv / n : null }; };
+    const strong = pool(['F0.5', 'F1']), weak = pool(['F3', 'F4']);
+    let verdict;
+    if (strong.n < CAL_MIN || weak.n < CAL_MIN) verdict = h('div', { class: 'calib-verdict', text: t('cal.v.none', { min: CAL_MIN }) });
+    else {
+      const a2 = Math.round(strong.rate * 100), b2 = Math.round(weak.rate * 100);
+      const good = strong.rate > weak.rate + 0.05;
+      verdict = h('div', { class: 'calib-verdict ' + (good ? 'good' : 'bad'), role: 'status', text: t(good ? 'cal.v.good' : 'cal.v.bad', { a: a2, b: b2 }) });
+    }
+    // A level is flagged when a worse level (further down) with enough answers gets interviews more often.
+    const order = ['F0.5', 'F1', 'F2', 'F3', 'F4'];
+    const flagFor = (r2) => {
+      if (r2.n < CAL_MIN || !order.includes(r2.f)) return null;
+      const better = rows.filter((x) => order.indexOf(x.f) < order.indexOf(r2.f) && x.n >= CAL_MIN && x.rate !== null && x.rate < r2.rate);
+      return better.length ? better.map((x) => x.f).join(', ') : null;
+    };
+    const tbl = h('table', { class: 'calib-tbl' },
+      h('thead', null, h('tr', null,
+        h('th', { text: t('cal.col.fit') }), h('th', { class: 'num', text: t('cal.col.answered') }), h('th', { class: 'num', text: t('cal.col.int') }),
+        h('th', { text: t('cal.col.rate') }), h('th', { class: 'num', text: t('cal.col.off') }), h('th'))),
+      h('tbody', null, ...rows.map((r2) => {
+        const bar = h('span', { class: 'bar' });
+        bar.style.width = Math.round((r2.rate || 0) * 120) + 'px';
+        const flag = flagFor(r2);
+        return h('tr', { class: r2.n < CAL_MIN ? 'few' : '' },
+          h('td', null, h('b', { text: r2.f }), ' ' + fitName(r2.f)),
+          h('td', { class: 'num', text: String(r2.n) }),
+          h('td', { class: 'num', text: String(r2.iv) }),
+          h('td', { class: 'rate-cell' }, r2.rate === null ? '—' : bar, r2.rate === null ? null : Math.round(r2.rate * 100) + '%'),
+          h('td', { class: 'num', text: String(r2.offers) }),
+          h('td', { class: 'flag' }, flag ? t('cal.flag', { f: flag }) : (r2.n && r2.n < CAL_MIN ? h('span', { class: 'hint', text: t('cal.few') }) : '')));
+      })));
+    const checked = apps.filter((a) => computeFit(a.fitcheck));
+    const optimistic = checked.filter((a) => fitGap(a, computeFit(a.fitcheck)) > 0).length;
+    const line = h('p', { class: 'calib-check', text: checked.length ? t('cal.check.some', { n: checked.length, bad: optimistic }) : t('cal.check.none') });
+    box.replaceChildren(verdict, h('div', { class: 'tw' }, tbl), line, h('p', { class: 'calib-note', text: t('cal.note', { min: CAL_MIN }) }));
+  }
+
+  // ---------- Help dialog: how to classify purpose (P) and fit (F) ----------
+  let helpDlg = null;
+  function openHelpDialog() {
+    closeHelpDialog();
+    const opener = document.activeElement;
+    const back = h('div', { class: 'dlg-back' });
+    const closeBtn = h('button', { type: 'button', class: 'btn ghost', text: t('note.close'), onclick: closeHelpDialog });
+    const rows = (list) => h('table', { class: 'help-tbl' }, h('tbody', null, ...list));
+    const purposeRows = purposeList().map(([c, name, tag]) => h('tr', null,
+      h('td', { class: 'hc', text: c }),
+      h('td', { class: 'hn' }, name, h('small', { text: tag })),
+      h('td', { text: t('help.p.' + c) })));
+    const fitRows = fitList().map(([c, name]) => h('tr', null,
+      h('td', { class: 'hc', text: c }),
+      h('td', { class: 'hn', text: name }),
+      h('td', { text: t('help.f.' + c) })));
+    const stratRows = ['allin', 'best', 'explain', 'safety', 'light'].map((k) => h('li', null,
+      h('i', { class: 'sw s-' + k }), h('b', { text: t('strat.' + k) + ': ' }), t('help.s.' + k)));
+    const panel = h('div', { class: 'notes-dlg help-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('help.title') },
+      h('div', { class: 'dlg-head' }, h('h3', { text: t('help.title') }), closeBtn),
+      h('p', { text: t('help.intro') }),
+      h('h4', { text: t('help.pHead') }),
+      h('p', { class: 'hint', text: t('help.pIntro') }),
+      rows(purposeRows),
+      h('h4', { text: t('help.fHead') }),
+      h('p', { class: 'hint', text: t('help.fIntro') }),
+      rows(fitRows),
+      h('h4', { text: t('help.sHead') }),
+      h('p', { class: 'hint', text: t('help.sIntro') }),
+      h('ul', { class: 'help-strat' }, ...stratRows),
+      h('h4', { text: t('help.tipHead') }),
+      h('ul', { class: 'help-tips' }, h('li', { text: t('help.tip1') }), h('li', { text: t('help.tip2') }), h('li', { text: t('help.tip3') }), h('li', { text: t('help.tip4') })),
+      h('p', { class: 'hint', text: t('help.fitcheck') }));
+    back.append(panel);
+    back.addEventListener('pointerdown', (e) => { if (e.target === back) closeHelpDialog(); });
+    const onKey = (e) => { if (e.key === 'Escape') closeHelpDialog(); };
+    document.addEventListener('keydown', onKey);
+    document.body.append(back);
+    helpDlg = { back, onKey, opener };
+    closeBtn.focus();
+  }
+
+  function closeHelpDialog() {
+    if (!helpDlg) return;
+    const { back, onKey, opener } = helpDlg;
+    document.removeEventListener('keydown', onKey);
+    back.remove();
+    helpDlg = null;
+    if (opener && opener.isConnected && opener.focus) opener.focus();
+  }
+
   function select(options, value, label) {
     const sel = h('select', { 'aria-label': label });
     options.forEach(([v, t]) => sel.append(h('option', { value: v, text: t })));
@@ -752,6 +1025,7 @@
     syncFilterControls();
     renderTop();
     renderMatrix();
+    renderCalib();
     renderTimeline();
     renderTable();
   }
@@ -876,7 +1150,7 @@
     if (!apps.length) { toast(t('export.nothing')); return; }
     const lines = [CSV_FIELDS.join(',')];
     apps.slice().sort((a, b) => (a.applied < b.applied ? -1 : 1)).forEach((a) => {
-      const row = { ...a, block: blockOf(a), days_to_outcome: daysTo(a) ?? '', notes: a.notes.length ? JSON.stringify(a.notes) : '' };
+      const row = { ...a, block: blockOf(a), days_to_outcome: daysTo(a) ?? '', notes: a.notes.length ? JSON.stringify(a.notes) : '', fitcheck: a.fitcheck ? JSON.stringify(a.fitcheck) : '' };
       lines.push(CSV_FIELDS.map((f) => csvCell(row[f])).join(','));
     });
     const blob = new Blob(['﻿' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
@@ -922,6 +1196,7 @@
     outcome_date: 'outcome_date', result_date: 'outcome_date', reject_date: 'outcome_date', rejected_date: 'outcome_date',
     rejection_date: 'outcome_date', offer_date: 'outcome_date', decision_date: 'outcome_date',
     notes: 'notes', note: 'notes', comments: 'notes', comment: 'notes',
+    fitcheck: 'fitcheck', fit_check: 'fitcheck', fit_checklist: 'fitcheck',
   };
 
   function rowsFromCSV(text) {
@@ -1017,6 +1292,8 @@
     document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang ? 'true' : 'false'));
     closePop();
     closeNotesDialog();
+    closeHelpDialog();
+    closeFitDialog();
     document.querySelectorAll('[data-filterbar]').forEach((bar) => {
       bar.setAttribute('aria-label', t('fb.aria'));
       bar.replaceChildren(...buildFilterBar());
@@ -1147,6 +1424,7 @@
     load();
     document.querySelectorAll('[data-filterbar]').forEach((bar) => bar.setAttribute('role', 'group'));
     $('#btn-add').addEventListener('click', addApp);
+    $('#btn-help').addEventListener('click', openHelpDialog);
     $('#btn-export').addEventListener('click', exportCSV);
     $('#btn-sample').addEventListener('click', loadSample);
     $('#btn-clear').addEventListener('click', clearAll);

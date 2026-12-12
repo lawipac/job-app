@@ -28,7 +28,6 @@
     <label class="btn" for="file-import" data-i18n="btn.import">Import CSV</label>
     <input type="file" id="file-import" accept=".csv,text/csv" hidden>
     <button type="button" class="btn" id="btn-export" data-i18n="btn.export">Export CSV</button>
-    <button type="button" class="btn" id="btn-pdf" data-i18n="btn.pdf">Save as PDF</button>
     <span class="spacer"></span>
     <span class="lang-switch" role="group" aria-label="Language" data-i18n-aria="lang.aria">
       <button type="button" class="btn ghost flag" data-lang="en" aria-label="English" title="English" aria-pressed="true">
@@ -55,6 +54,7 @@
   <section class="card" id="matrix-card">
     <h2 data-i18n="matrix.h">Where each application sits</h2>
     <p class="sub" data-i18n="matrix.sub">Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.</p>
+    <p class="help-link"><button type="button" class="linkbtn" id="btn-help" data-i18n="help.open">How do I classify purpose (P) and fit (F)?</button></p>
     <div class="mx" id="matrix"></div>
     <div class="legend">
       <span data-i18n="strat.allin"><i class="sw s-allin"></i>All in</span>
@@ -63,6 +63,12 @@
       <span data-i18n="strat.safety"><i class="sw s-safety"></i>Safety net</span>
       <span data-i18n="strat.light"><i class="sw s-light"></i>Light touch</span>
     </div>
+  </section>
+
+  <section class="card" id="calib-card">
+    <h2 data-i18n="cal.h">Is your fit rating honest?</h2>
+    <p class="sub" data-i18n="cal.sub">Compares how often each fit level gets an interview. Better fits should do better. If they do not, your ratings are too generous. Counts every application, whatever the filter.</p>
+    <div id="calib"></div>
   </section>
 
   <section aria-label="Summary numbers" data-i18n-aria="summary.aria">
@@ -107,6 +113,7 @@
   <footer class="foot">
     <p data-i18n="foot">Data is kept in this browser's local storage under this site only. Clearing your browser data, or using a private window, removes it. Each browser and device keeps its own separate copy.</p>
     <p class="upd">
+      <button type="button" class="btn ghost" id="btn-pdf" data-i18n="btn.pdf">Save as PDF</button>
       <button type="button" class="btn ghost" id="btn-update" data-i18n="upd.check">Check for updates</button>
       <span id="upd-msg" role="status" aria-live="polite"></span>
     </p>

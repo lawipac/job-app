@@ -2,6 +2,7 @@
 window.JOBHUNT_SAMPLE = [
 {
 "company": "Optiver",
+"fitcheck": {"items":[{"text":"Low-latency C++","kind":"must","score":1,"evidence":"Cut order-gateway latency from 80 to 30 microseconds"},{"text":"Statistics","kind":"must","score":1,"evidence":"MSc statistics"},{"text":"Exchange connectivity protocols","kind":"must","score":0.5,"evidence":"Used FIX once"},{"text":"Trading experience","kind":"nice","score":0,"evidence":""}],"over":false},
 "purpose": "P1",
 "fit": "F2",
 "applied": "2026-09-01",
@@ -13,6 +14,7 @@ window.JOBHUNT_SAMPLE = [
 },
 {
 "company": "Jane Street",
+"fitcheck": {"items":[{"text":"OCaml in production","kind":"must","score":0,"evidence":""},{"text":"Professional quantitative trading","kind":"must","score":0,"evidence":""},{"text":"Strong probability and statistics","kind":"nice","score":0.5,"evidence":"Coursework only"}],"over":false},
 "purpose": "P1",
 "fit": "F4",
 "applied": "2026-09-02",
@@ -24,6 +26,7 @@ window.JOBHUNT_SAMPLE = [
 },
 {
 "company": "Tibra",
+"fitcheck": {"items":[{"text":"Quantitative research experience","kind":"must","score":0.5,"evidence":"Two years of data analysis, no trading research"},{"text":"Python and C++ for low-latency systems","kind":"must","score":0.5,"evidence":"Python daily, C++ only at university"},{"text":"Statistics or maths degree","kind":"must","score":1,"evidence":"MSc statistics, thesis on time series"},{"text":"Market-making exposure","kind":"nice","score":0,"evidence":""}],"over":false},
 "purpose": "P1",
 "fit": "F1",
 "applied": "2026-09-03",
@@ -255,6 +258,7 @@ window.JOBHUNT_SAMPLE = [
 },
 {
 "company": "Atlassian",
+"fitcheck": {"items":[{"text":"React and TypeScript in production","kind":"must","score":1,"evidence":"Led a checkout rebuild: conversion up 8%"},{"text":"Large-scale web systems","kind":"must","score":1,"evidence":"Service handling 4M requests a day"},{"text":"Agile team delivery","kind":"must","score":1,"evidence":"Ran a 6-person team for two years"},{"text":"Go","kind":"nice","score":0.5,"evidence":"Small internal tools only"}],"over":false},
 "purpose": "P3",
 "fit": "F1",
 "applied": "2026-10-01",
