@@ -918,11 +918,12 @@
     });
     const pool = (codes) => { const rs = rows.filter((x) => codes.includes(x.f)); const n = rs.reduce((m, x) => m + x.n, 0); const iv = rs.reduce((m, x) => m + x.iv, 0); return { n, rate: n ? iv / n : null }; };
     const strong = pool(['F0.5', 'F1']), weak = pool(['F3', 'F4']);
-    let verdict;
+    let verdict, state = 'none';
     if (strong.n < CAL_MIN || weak.n < CAL_MIN) verdict = h('div', { class: 'calib-verdict', text: t('cal.v.none', { min: CAL_MIN }) });
     else {
       const a2 = Math.round(strong.rate * 100), b2 = Math.round(weak.rate * 100);
       const good = strong.rate > weak.rate + 0.05;
+      state = good ? 'good' : 'bad';
       verdict = h('div', { class: 'calib-verdict ' + (good ? 'good' : 'bad'), role: 'status', text: t(good ? 'cal.v.good' : 'cal.v.bad', { a: a2, b: b2 }) });
     }
     // A level is flagged when a worse level (further down) with enough answers gets interviews more often.
@@ -948,6 +949,9 @@
           h('td', { class: 'num', text: String(r2.offers) }),
           h('td', { class: 'flag' }, flag ? t('cal.flag', { f: flag }) : (r2.n && r2.n < CAL_MIN ? h('span', { class: 'hint', text: t('cal.few') }) : '')));
       })));
+    const badge = $('#calib-badge'); // shown on the folded card so the result is visible without opening it
+    badge.className = 'cal-badge ' + state;
+    badge.textContent = apps.length ? t('cal.badge.' + state) : '';
     const checked = apps.filter((a) => computeFit(a.fitcheck));
     const optimistic = checked.filter((a) => fitGap(a, computeFit(a.fitcheck)) > 0).length;
     const line = h('p', { class: 'calib-check', text: checked.length ? t('cal.check.some', { n: checked.length, bad: optimistic }) : t('cal.check.none') });

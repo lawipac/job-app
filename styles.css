@@ -263,6 +263,17 @@ td.c-notes { width: 42%; min-width: 300px; }
 .fc-res .gap-ok { color: var(--ok); font-weight: 600; }
 .fc-res .btn { margin-top: 6px; }
 @media (max-width: 640px) { .fc-row { grid-template-columns: 1fr 1fr auto; } .fc-row .fc-text, .fc-row .fc-ev { grid-column: 1 / -1; } }
+#calib-card > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; cursor: pointer; list-style: none; }
+#calib-card > summary::-webkit-details-marker { display: none; }
+#calib-card > summary::before { content: ""; width: 0; height: 0; border-left: 7px solid var(--muted); border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform 0.15s; flex: none; }
+#calib-card[open] > summary::before { transform: rotate(90deg); }
+#calib-card > summary h2 { margin: 0; }
+#calib-card > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+#calib-card[open] > summary { margin-bottom: 8px; }
+.cal-badge { font-size: 0.78rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 10px; }
+.cal-badge:empty { display: none; }
+.cal-badge.good { color: var(--ok); border-color: var(--ok); }
+.cal-badge.bad { color: var(--bad); border-color: var(--bad); }
 .calib-verdict { border-radius: 10px; padding: 8px 12px; font-size: 0.88rem; margin: 0 0 10px; border: 1px solid var(--line-strong); }
 .calib-verdict.good { border-color: var(--ok); background: rgba(29, 158, 117, 0.10); }
 .calib-verdict.bad { border-color: var(--bad); background: rgba(216, 90, 48, 0.10); }
