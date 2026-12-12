@@ -956,6 +956,7 @@
 
   // ---------- Strategy dialog: why a ladder of stepping stones beats aiming everything at the top ----------
   // The statistics are fixed published figures (cited in the text); only the "your own numbers" part is computed.
+  const STR_MIN_OFFERS = 5; // fewer offers than this is too few to read a pattern from
   function strategyDiagram() {
     const W = 720, H = 330, base = 262, sw = 150, gap = 14, x0 = 30;
     const steps = [
@@ -993,7 +994,7 @@
     const stats = [
       ['s1', 'https://press.uchicago.edu/ucp/books/book/chicago/G/bo3636056.html'],
       ['s2', 'https://www.shrm.org/resourcesandtools/hr-topics/talent-acquisition/pages/lever-study-candidates-hired.aspx'],
-      ['s3', null],
+      ['s3', 'https://www.foxbusiness.com/features/these-statistics-will-change-the-way-you-apply-to-jobs'],
       ['s4', 'https://fortune.com/article/for-ceos-the-path-to-the-top-is-still-internal/'],
       ['s5', 'https://www.bls.gov/opub/ted/2024/baby-boomers-born-from-1957-to-1964-held-an-average-of-12-7-jobs-from-ages-18-to-56.htm'],
     ].map(([k, url]) => h('li', null,
@@ -1008,13 +1009,14 @@
         h('td', { class: 'num', text: ans.length ? Math.round((iv / ans.length) * 100) + '%' : '—' }), h('td', { class: 'num', text: String(l.filter((a) => a.status === 'Offer').length) }));
     });
     const offers = apps.filter((a) => a.status === 'Offer');
-    let verdict;
+    let verdict, smallNote = null;
     if (!apps.length) verdict = h('p', { class: 'hint', text: t('str.mine.empty') });
     else if (!offers.length) verdict = h('p', { class: 'hint', text: t('str.mine.noOffers') });
     else {
       const high = (a) => a.purpose === 'P1' || a.purpose === 'P2';
       const hiOffers = Math.round((offers.filter(high).length / offers.length) * 100);
       const hiApps = Math.round((apps.filter(high).length / apps.length) * 100);
+      if (offers.length < STR_MIN_OFFERS) smallNote = h('p', { class: 'hint', text: t('str.mine.few', { o: offers.length, min: STR_MIN_OFFERS }) });
       const supports = offers.filter(high).length / offers.length < apps.filter(high).length / apps.length;
       verdict = h('div', { class: 'calib-verdict' + (supports ? ' good' : ''), role: 'status',
         text: supports ? t('str.mine.good', { o: offers.length, x: 100 - hiOffers, y: hiApps }) : t('str.mine.bad', { o: offers.length, h: hiOffers, y: hiApps }) });
@@ -1033,7 +1035,7 @@
       h('ul', { class: 'str-stats' }, ...stats),
       h('p', { class: 'hint', text: t('str.caveat') }),
       h('h4', { text: t('str.mineH') }),
-      mine, verdict,
+      mine, verdict, smallNote,
       h('h4', { text: t('str.doH') }),
       h('ul', { class: 'tips' }, ...['str.do1', 'str.do2', 'str.do3', 'str.do4'].map((k) => h('li', { text: t(k) }))));
     back.append(panel);
