@@ -954,6 +954,106 @@
     box.replaceChildren(verdict, h('div', { class: 'tw' }, tbl), line, h('p', { class: 'calib-note', text: t('cal.note', { min: CAL_MIN }) }));
   }
 
+  // ---------- Strategy dialog: why a ladder of stepping stones beats aiming everything at the top ----------
+  // The statistics are fixed published figures (cited in the text); only the "your own numbers" part is computed.
+  function strategyDiagram() {
+    const W = 720, H = 330, base = 262, sw = 150, gap = 14, x0 = 30;
+    const steps = [
+      { cls: 's-safety', code: 'P4 · P5', key: 'p45', top: 214 },
+      { cls: 's-best', code: 'P3', key: 'p3', top: 166 },
+      { cls: 's-allin', code: 'P2', key: 'p2', top: 118 },
+      { cls: 's-allin', code: 'P1', key: 'p1', top: 70 },
+    ];
+    const svg = s('svg', { class: 'sg-svg', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': t('str.diagram') });
+    const txt = (x, y, str, cls, anchor) => { const e = s('text', { x, y, class: cls || '', 'text-anchor': anchor || 'middle' }); e.textContent = str; return e; };
+    steps.forEach((st, i) => {
+      const x = x0 + i * (sw + gap);
+      svg.append(s('rect', { class: 'sg-step ' + st.cls, x, y: st.top, width: sw, height: base - st.top, rx: 6 }));
+      svg.append(txt(x + sw / 2, st.top + 19, st.code, 'code'), txt(x + sw / 2, st.top + 36, t('str.g.' + st.key)));
+      t('str.c.' + st.key).split('|').forEach((line, j) => svg.append(txt(x + sw / 2, base + 18 + j * 14, line, 'cap')));
+      if (i < steps.length - 1) { // green arrow up to the next step
+        const ax = x + sw - 14, ay = st.top - 10, bx = x + sw + gap + 28, by = steps[i + 1].top - 10;
+        svg.append(s('path', { class: 'up', d: 'M ' + ax + ' ' + ay + ' L ' + bx + ' ' + by }),
+          s('polygon', { class: 'up-head', points: bx + ',' + by + ' ' + (bx - 9) + ',' + (by + 2) + ' ' + (bx - 4) + ',' + (by + 8) }));
+      }
+    });
+    // dashed red leap from the bottom straight to the top, with the odds
+    svg.append(s('path', { class: 'arc', d: 'M 70 204 C 120 20, 440 -10, 590 56' }),
+      s('polygon', { class: 'arc-head', points: '592,60 578,54 584,46' }));
+    return svg;
+  }
+
+  function openStrategyDialog() {
+    closeStrategyDialog();
+    const opener = document.activeElement;
+    const back = h('div', { class: 'dlg-back' });
+    const closeBtn = h('button', { type: 'button', class: 'btn ghost', text: t('note.close'), onclick: closeStrategyDialog });
+
+    const link = (text, url) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text });
+    const stats = [
+      ['s1', 'https://press.uchicago.edu/ucp/books/book/chicago/G/bo3636056.html'],
+      ['s2', 'https://www.shrm.org/resourcesandtools/hr-topics/talent-acquisition/pages/lever-study-candidates-hired.aspx'],
+      ['s3', null],
+      ['s4', 'https://fortune.com/article/for-ceos-the-path-to-the-top-is-still-internal/'],
+      ['s5', 'https://www.bls.gov/opub/ted/2024/baby-boomers-born-from-1957-to-1964-held-an-average-of-12-7-jobs-from-ages-18-to-56.htm'],
+    ].map(([k, url]) => h('li', null,
+      h('span', { class: 'num', text: t('str.' + k + 'n') }),
+      h('span', null, t('str.' + k), h('span', { class: 'src' }, url ? link(t('str.' + k + 'src'), url) : t('str.' + k + 'src')))));
+
+    // Your own numbers, by purpose.
+    const answered = (a) => interviewed(a) || a.status === 'Rejected';
+    const mineRows = purposeList().map(([c, name]) => {
+      const l = apps.filter((a) => a.purpose === c), ans = l.filter(answered), iv = ans.filter(interviewed).length;
+      return h('tr', null, h('td', null, h('b', { text: c }), ' ' + name), h('td', { class: 'num', text: String(l.length) }), h('td', { class: 'num', text: String(ans.length) }),
+        h('td', { class: 'num', text: ans.length ? Math.round((iv / ans.length) * 100) + '%' : '—' }), h('td', { class: 'num', text: String(l.filter((a) => a.status === 'Offer').length) }));
+    });
+    const offers = apps.filter((a) => a.status === 'Offer');
+    let verdict;
+    if (!apps.length) verdict = h('p', { class: 'hint', text: t('str.mine.empty') });
+    else if (!offers.length) verdict = h('p', { class: 'hint', text: t('str.mine.noOffers') });
+    else {
+      const high = (a) => a.purpose === 'P1' || a.purpose === 'P2';
+      const hiOffers = Math.round((offers.filter(high).length / offers.length) * 100);
+      const hiApps = Math.round((apps.filter(high).length / apps.length) * 100);
+      const supports = offers.filter(high).length / offers.length < apps.filter(high).length / apps.length;
+      verdict = h('div', { class: 'calib-verdict' + (supports ? ' good' : ''), role: 'status',
+        text: supports ? t('str.mine.good', { o: offers.length, x: 100 - hiOffers, y: hiApps }) : t('str.mine.bad', { o: offers.length, h: hiOffers, y: hiApps }) });
+    }
+    const mine = h('table', { class: 'str-mine' },
+      h('thead', null, h('tr', null, h('th', { text: t('str.mine.col.p') }), h('th', { class: 'num', text: t('str.mine.col.n') }), h('th', { class: 'num', text: t('str.mine.col.ans') }),
+        h('th', { class: 'num', text: t('str.mine.col.rate') }), h('th', { class: 'num', text: t('str.mine.col.off') }))),
+      h('tbody', null, ...mineRows));
+
+    const panel = h('div', { class: 'notes-dlg help-dlg str-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('str.title') },
+      h('div', { class: 'dlg-head' }, h('h3', { text: t('str.title') }), closeBtn),
+      h('p', { text: t('str.intro') }),
+      h('div', { class: 'sg-wrap' }, strategyDiagram()),
+      h('p', { class: 'sg-legend' }, h('span', { class: 'bad' }, h('i', { class: 'dash' }), t('str.arc')), h('span', { class: 'ok' }, h('i', { class: 'solid' }), t('str.up'))),
+      h('h4', { text: t('str.dataH') }),
+      h('ul', { class: 'str-stats' }, ...stats),
+      h('p', { class: 'hint', text: t('str.caveat') }),
+      h('h4', { text: t('str.mineH') }),
+      mine, verdict,
+      h('h4', { text: t('str.doH') }),
+      h('ul', { class: 'tips' }, ...['str.do1', 'str.do2', 'str.do3', 'str.do4'].map((k) => h('li', { text: t(k) }))));
+    back.append(panel);
+    back.addEventListener('pointerdown', (e) => { if (e.target === back) closeStrategyDialog(); });
+    const onKey = (e) => { if (e.key === 'Escape') closeStrategyDialog(); };
+    document.addEventListener('keydown', onKey);
+    document.body.append(back);
+    stratDlg = { back, onKey, opener };
+    closeBtn.focus();
+  }
+  let stratDlg = null;
+  function closeStrategyDialog() {
+    if (!stratDlg) return;
+    const { back, onKey, opener } = stratDlg;
+    document.removeEventListener('keydown', onKey);
+    back.remove();
+    stratDlg = null;
+    if (opener && opener.isConnected && opener.focus) opener.focus();
+  }
+
   // ---------- Help dialog: how to classify purpose (P) and fit (F) ----------
   let helpDlg = null;
   function openHelpDialog() {
@@ -1294,6 +1394,7 @@
     closeNotesDialog();
     closeHelpDialog();
     closeFitDialog();
+    closeStrategyDialog();
     document.querySelectorAll('[data-filterbar]').forEach((bar) => {
       bar.setAttribute('aria-label', t('fb.aria'));
       bar.replaceChildren(...buildFilterBar());
@@ -1425,6 +1526,7 @@
     document.querySelectorAll('[data-filterbar]').forEach((bar) => bar.setAttribute('role', 'group'));
     $('#btn-add').addEventListener('click', addApp);
     $('#btn-help').addEventListener('click', openHelpDialog);
+    $('#btn-strategy').addEventListener('click', openStrategyDialog);
     $('#btn-export').addEventListener('click', exportCSV);
     $('#btn-sample').addEventListener('click', loadSample);
     $('#btn-clear').addEventListener('click', clearAll);
