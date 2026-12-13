@@ -1381,6 +1381,7 @@
   function applyStatic() {
     document.querySelectorAll('[data-i18n]').forEach((el) => setText(el, t(el.dataset.i18n)));
     document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => el.setAttribute('title', t(el.dataset.i18nTitle)));
   }
   function setLang(next) {
     if (next !== 'en' && next !== 'zh') return;
@@ -1531,6 +1532,7 @@
     load();
     document.querySelectorAll('[data-filterbar]').forEach((bar) => bar.setAttribute('role', 'group'));
     $('#btn-add').addEventListener('click', addApp);
+    $('#btn-add2').addEventListener('click', addApp);
     $('#btn-help').addEventListener('click', openHelpDialog);
     $('#btn-strategy').addEventListener('click', openStrategyDialog);
     $('#btn-export').addEventListener('click', exportCSV);
