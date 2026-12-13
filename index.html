@@ -52,7 +52,12 @@
   </div>
 
   <section class="card" id="matrix-card">
-    <h2 data-i18n="matrix.h">Where each application sits</h2>
+    <div class="card-head">
+      <h2 data-i18n="matrix.h">Where each application sits</h2>
+      <button type="button" class="switch" id="btn-trend" role="switch" aria-checked="true" data-i18n-title="matrix.switchTip" title="Show or hide the ⚠ warnings where the interview rate breaks the expected pattern">
+        <span class="switch-label" data-i18n="matrix.switch">Rate warnings</span><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+      </button>
+    </div>
     <p class="sub" data-i18n="matrix.sub">Purpose by fit. Each block shows applications, then interviews and offers. Click a block to filter the timeline and table; click it again to clear.</p>
     <p class="help-link"><button type="button" class="linkbtn" id="btn-help" data-i18n="help.open">How do I classify purpose (P) and fit (F)?</button><button type="button" class="linkbtn" id="btn-strategy" data-i18n="str.open">Why strategy matters</button></p>
     <div class="mx" id="matrix"></div>

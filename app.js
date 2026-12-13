@@ -8,6 +8,7 @@
   // ---------- Constants ----------
   const KEY = 'jobhunt.v1';
   const THEME_KEY = 'jobhunt.theme'; // 'light' | 'dark'; absent = follow the system
+  const TREND_KEY = 'jobhunt.trend'; // '0' = the ⚠ rate warnings in the grid are switched off; absent = on
   const LANG_KEY = 'jobhunt.lang'; // 'en' | 'zh'; absent = pick from the browser's language
   const THEMES = ['auto', 'light', 'dark'];
   const P_CODES = ['P1', 'P2', 'P3', 'P4', 'P5'];
@@ -322,8 +323,12 @@
   }
 
   // ---------- Render: matrix ----------
+  const trendOn = () => { try { return localStorage.getItem(TREND_KEY) !== '0'; } catch (e) { return true; } };
   function renderMatrix() {
     const box = $('#matrix');
+    const showWarn = trendOn();
+    $('#btn-trend').setAttribute('aria-checked', showWarn ? 'true' : 'false');
+    $('#matrix-card .trend-note').hidden = !showWarn;
     // Per-block counts, plus the same four numbers summed for each row, each column and the whole grid.
     const blank = () => ({ n: 0, iv: 0, off: 0, rej: 0, open: 0 });
     const agg = {}, rowSum = {}, colSum = {}, all = blank();
@@ -350,6 +355,7 @@
     const ratio = (r) => r.iv / r.n;
     const warns = {}; // key -> [messages]
     const flagSeq = (items, msgKey) => { // items: [{key, label, r}] in the order the rate should fall
+      if (!showWarn) return;
       let prev = null;
       items.forEach((it) => {
         if (it.r.n < TREND_MIN) return;
@@ -1587,6 +1593,11 @@
     document.querySelectorAll('[data-filterbar]').forEach((bar) => bar.setAttribute('role', 'group'));
     $('#btn-add').addEventListener('click', addApp);
     $('#btn-add2').addEventListener('click', addApp);
+    $('#btn-trend').addEventListener('click', () => {
+      const next = !trendOn();
+      try { if (next) localStorage.removeItem(TREND_KEY); else localStorage.setItem(TREND_KEY, '0'); } catch (e) { toast(t('save.error')); return; }
+      renderMatrix();
+    });
     $('#btn-help').addEventListener('click', openHelpDialog);
     $('#btn-strategy').addEventListener('click', openStrategyDialog);
     $('#btn-export').addEventListener('click', exportCSV);
@@ -1614,6 +1625,7 @@
     window.addEventListener('storage', (e) => {
       if (e.key === KEY) { load(); renderAll(); }
       else if (e.key === THEME_KEY || e.key === null) applyTheme(readTheme());
+      if (e.key === TREND_KEY || e.key === null) renderMatrix();
       if (e.key === LANG_KEY || e.key === null) { lang = detectLang(); applyLang(); }
     });
 
