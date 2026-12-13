@@ -11,6 +11,7 @@
   const LANG_KEY = 'jobhunt.lang'; // 'en' | 'zh'; absent = pick from the browser's language
   const THEMES = ['auto', 'light', 'dark'];
   const P_CODES = ['P1', 'P2', 'P3', 'P4', 'P5'];
+  const TREND_MIN = 3; // applications a block needs before its interview rate is compared with another block's
   const F_CODES = ['F0', 'F0.5', 'F1', 'F2', 'F3', 'F4'];
   const STATUSES = ['Waiting', 'Interviewing', 'Offer', 'Rejected', 'Withdrawn'];
   const CLOSED = new Set(['Offer', 'Rejected', 'Withdrawn']);
@@ -334,13 +335,54 @@
       bump(colSum[a.fit] || (colSum[a.fit] = blank()), a);
       bump(all, a);
     });
-    const totalCell = (label, r) => {
+    // Interview and offer rates (shown only when above 0), and a warning where the interview rate breaks the
+    // expected pattern: it should fall from F0 to F4 and from P5 to P1. A block is flagged when its rate is
+    // higher than the nearest block before it in that direction; both need TREND_MIN applications, so one
+    // lucky reply from two applications does not raise a flag.
+    const pct = (x, n) => (x && n ? (Math.round((x / n) * 100) || '<1') : 0);
+    const rateSpans = (r) => {
+      const out = [];
+      const ri = pct(r.iv, r.n), ro = pct(r.off, r.n);
+      if (ri) out.push(h('span', { text: t('matrix.rateInt', { p: ri }) }));
+      if (ro) out.push(h('span', { text: t('matrix.rateOff', { p: ro }) }));
+      return out;
+    };
+    const ratio = (r) => r.iv / r.n;
+    const warns = {}; // key -> [messages]
+    const flagSeq = (items, msgKey) => { // items: [{key, label, r}] in the order the rate should fall
+      let prev = null;
+      items.forEach((it) => {
+        if (it.r.n < TREND_MIN) return;
+        if (prev && ratio(it.r) > ratio(prev.r)) {
+          (warns[it.key] || (warns[it.key] = [])).push(t(msgKey, { here: it.label, rate: pct(it.r.iv, it.r.n), vs: prev.label, vsRate: pct(prev.r.iv, prev.r.n) }));
+        }
+        prev = it;
+      });
+    };
+    const rev = (arr) => arr.slice().reverse();
+    P_CODES.forEach((p) => flagSeq(F_CODES.map((f) => ({ key: p + '-' + f, label: p + '-' + f, r: agg[p + '-' + f] || blank() })), 'matrix.warnFit'));
+    F_CODES.forEach((f) => flagSeq(rev(P_CODES).map((p) => ({ key: p + '-' + f, label: p + '-' + f, r: agg[p + '-' + f] || blank() })), 'matrix.warnPurpose'));
+    flagSeq(F_CODES.map((f) => ({ key: 'col:' + f, label: f, r: colSum[f] || blank() })), 'matrix.warnFit');
+    flagSeq(rev(P_CODES).map((p) => ({ key: 'row:' + p, label: p, r: rowSum[p] || blank() })), 'matrix.warnPurpose');
+    const warnMark = (c, key) => {
+      const w = warns[key];
+      if (!w) return;
+      c.classList.add('trend');
+      c.title = w.join('\n');
+      c.setAttribute('aria-label', c.getAttribute('aria-label') + '. ' + w.join(' '));
+      const rs = c.querySelector('.rates');
+      if (rs) rs.prepend(h('span', { class: 'wm', text: '⚠' }));
+    };
+    const totalCell = (label, r, key) => {
       // green while something is still open (or an offer is in hand); red when everything is closed with no offer
       const mood = !r.n ? '' : r.open > 0 || r.off > 0 ? ' alive' : ' dead';
       const c = h('div', { class: 'cell tot' + (r.n ? '' : ' zero') + mood, role: 'gridcell',
         'aria-label': t('matrix.totAria', { k: label, n: r.n, iv: r.iv, off: r.off, rej: r.rej, open: r.open }) },
         h('span', { class: 'n', text: String(r.n) }));
       if (r.n) c.append(h('span', { class: 's tots' }, ...t('matrix.totSub', { iv: r.iv, off: r.off, rej: r.rej, open: r.open }).split(' · ').map((x, i, arr) => h('span', { class: i === arr.length - 1 ? 'open' : null, text: x }))));
+      const rs = rateSpans(r);
+      if (rs.length || (key && warns[key])) c.append(h('span', { class: 's tots rates' }, ...rs));
+      if (key) warnMark(c, key);
       return c;
     };
     const g = h('div', { class: 'grid', role: 'grid', 'aria-label': t('matrix.aria') });
@@ -362,12 +404,15 @@
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
         }, h('span', { class: 'n', text: String(r.n) }));
         if (r.n) c.append(h('span', { class: 's', text: t('matrix.cellSub', { iv: r.iv, off: r.off }) }));
+        const rs = rateSpans(r);
+        if (rs.length || warns[k]) c.append(h('span', { class: 's rates' }, ...rs));
+        warnMark(c, k);
         g.append(c);
       });
-      g.append(totalCell(t('matrix.totalOf', { k: p }), rowSum[p] || blank()));
+      g.append(totalCell(t('matrix.totalOf', { k: p }), rowSum[p] || blank(), 'row:' + p));
     });
     g.append(h('div', { class: 'rl' }, h('b', { text: t('matrix.total') })));
-    F_CODES.forEach((f) => g.append(totalCell(t('matrix.totalOf', { k: f }), colSum[f] || blank())));
+    F_CODES.forEach((f) => g.append(totalCell(t('matrix.totalOf', { k: f }), colSum[f] || blank(), 'col:' + f)));
     g.append(totalCell(t('matrix.total'), all));
     box.replaceChildren(g);
   }
@@ -1432,7 +1477,7 @@
 
     // page 1: headline, grid, summary
     const first = h('section', { class: 'rp-sec' });
-    first.append(cloneOf('#takeaway'), h('h2', { text: t('matrix.h') }), cloneOf('#matrix'), cloneOf('#matrix-card .legend'),
+    first.append(cloneOf('#takeaway'), h('h2', { text: t('matrix.h') }), cloneOf('#matrix'), cloneOf('#matrix-card .legend'), cloneOf('#matrix-card .trend-note'),
       h('h2', { class: 'rp-gap', text: $('#filtered-head').textContent }), cloneOf('#kpis'));
     rep.append(first);
 
