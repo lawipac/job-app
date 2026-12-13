@@ -1,6 +1,6 @@
 # Job hunt dashboard
 
-Static single-page app (index.html, styles.css, app.js, i18n.js, theme.js, sample-data.js, plus favicon.svg, favicon.ico and apple-touch-icon.png) to be hosted at https://jobapplication.lawipac.com/. No build step, no libraries. The only network request is the footer's "Check for updates" button, which re-downloads the site's own files (same origin, nothing sent).
+Static single-page app (index.html, styles.css, app.js, i18n.js, theme.js, sample-data.js, plus favicon.svg, favicon.ico and apple-touch-icon.png) to be hosted at https://jobapplication.lawipac.com/. No build step, no libraries. The only network request is the update check (the footer's "Check for updates" button, and the same check run quietly once on every page load: silent unless a new version is found, and it never reloads while a dialog is open or a field has focus). It re-downloads the site's own files (same origin, nothing sent).
 
 ## Design rules
 - Privacy first: all data lives in each visitor's browser (localStorage key `jobhunt.v1`; the only other things stored are the colour theme choice, under `jobhunt.theme`, and the language choice, under `jobhunt.lang`). Never add analytics, CDNs or any request that sends data out. Keep the CSP in index.html (`connect-src 'self'`, needed only by the update button; `script-src 'self'`; `style-src 'self'`), so no inline scripts or `style=` attributes. Setting `el.style.x` from JS is fine.

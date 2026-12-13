@@ -23,7 +23,7 @@
   // Filter shared by the summary, chart and table: purpose, fit, outcome ('' = any) and a text search.
   let fltP = '', fltF = '', fltS = '', fltQ = '';
   let sortKey = 'applied';
-  let sortDir = -1;
+  let sortDir = 1; // oldest first, so the newest application is at the bottom
   let pendingImport = null;
   let importInfo = null;
   // Notes sit inside the table when the table is wide enough for them; on narrower screens each
@@ -1501,11 +1501,14 @@
   // The one network request this page makes: it re-downloads this site's own files (same origin, nothing is
   // sent). Each file is read from the browser's saved copy first, then fetched again bypassing that copy, so
   // an old saved copy is replaced and detected. If anything differs, the page reloads with the new files.
+  // It also runs once, quietly, each time the page loads (auto = true): silent unless a new version is found,
+  // and it never reloads under someone who is already typing.
   const SITE_FILES = [location.href.split('#')[0], 'styles.css', 'theme.js', 'i18n.js', 'sample-data.js', 'app.js'];
-  async function checkForUpdates() {
+  async function checkForUpdates(auto) {
+    auto = auto === true; // the click handler passes an event
     const btn = $('#btn-update'), msg = $('#upd-msg');
     btn.disabled = true;
-    msg.textContent = t('upd.checking');
+    msg.textContent = auto ? '' : t('upd.checking');
     try {
       const saved = await Promise.all(SITE_FILES.map((u) => fetch(u, { cache: 'force-cache' }).then((r) => r.text()).catch(() => null)));
       const fresh = await Promise.all(SITE_FILES.map((u) => fetch(u, { cache: 'reload' }).then((r) => { if (!r.ok) throw new Error(r.status); return r; })));
@@ -1516,13 +1519,19 @@
       const loaded = Date.parse(document.lastModified);
       const newer = !Number.isNaN(lm) && !Number.isNaN(loaded) && lm - loaded > 1500;
       if (changed || newer) {
+        const el = document.activeElement;
+        if (auto && (document.querySelector('.dlg-back') || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) {
+          msg.textContent = t('upd.foundLater'); // the user is busy: let them reload when ready
+          btn.disabled = false;
+          return;
+        }
         msg.textContent = t('upd.found');
-        setTimeout(() => location.reload(), 600);
+        setTimeout(() => location.reload(), auto ? 300 : 600);
         return;
       }
-      msg.textContent = t('upd.latest');
+      msg.textContent = auto ? '' : t('upd.latest');
     } catch (e) {
-      msg.textContent = t('upd.fail');
+      msg.textContent = auto ? '' : t('upd.fail');
     }
     btn.disabled = false;
   }
@@ -1544,7 +1553,7 @@
       applyTheme(next);
     });
     document.querySelectorAll('.lang-switch [data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
-    $('#btn-update').addEventListener('click', checkForUpdates);
+    $('#btn-update').addEventListener('click', () => checkForUpdates());
     $('#btn-pdf').addEventListener('click', savePdf);
     window.addEventListener('beforeprint', preparePrint);
     window.addEventListener('afterprint', cleanupPrint);
@@ -1586,6 +1595,7 @@
     }).observe($('#table-card'));
 
     applyLang(); // fills in every piece of text and draws the page
+    checkForUpdates(true); // quiet check on every page load
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
