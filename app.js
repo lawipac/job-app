@@ -1142,9 +1142,9 @@
     fltQ = ''; fltS = '';
     const purpose = fltP || 'P3', fit = fltF || 'F1';
     const a = normalize({ company: '', purpose, fit, applied: todayStr(), status: 'Waiting' });
-    apps.unshift(a);
+    apps.push(a); // push, so a tie on the applied date keeps the newest row last
     save();
-    sortKey = 'applied'; sortDir = -1;
+    sortKey = 'applied'; sortDir = 1; // oldest first, so the new row lands at the bottom
     renderHead();
     renderAll();
     const tr = document.querySelector('tr[data-id="' + CSS.escape(a.id) + '"]');
